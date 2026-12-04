@@ -98,6 +98,10 @@ details summary{cursor:pointer;color:var(--sel)}
 #hallGuestW[hidden]{display:none!important}
 /* 漫步逛展 */
 .walk{display:grid;gap:14px}
+.termbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px;padding:12px 16px;border-radius:10px;background:var(--board);border:1px solid var(--line)}
+.termbar label{display:flex;align-items:center;gap:8px;font-weight:700}
+.termbar[hidden],#termNewF[hidden]{display:none!important}
+.tchip{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:99px;background:var(--aidk);color:var(--ai);vertical-align:middle}
 .avpick{display:flex;flex-wrap:wrap;gap:6px}
 .avb{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 10px 2px 6px;border-radius:99px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .avb[aria-pressed=true]{border-color:var(--ai);box-shadow:0 0 0 2px var(--ai);font-weight:700}
@@ -231,6 +235,14 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   <h1 id="title">今天的 Illustrator 實作課</h1>
   <p class="sub" id="subt">請用學號登入。第一次使用請先註冊。</p>
   <div class="status"><span><span class="dot" id="cdot"></span><span id="ctext">連線中…</span></span><span id="online"></span></div>
+  <div class="termbar" id="termBar" hidden>
+    <label>學期<select id="termSel" style="width:auto"></select></label>
+    <span class="note" id="termCur" style="margin:0"></span>
+    <button class="btn" id="termSet" hidden>設為本學期</button>
+    <button class="btn" id="termNew" hidden>開新學期</button>
+    <form id="termNewF" class="row" hidden style="gap:8px"><input id="termIn" maxlength="12" placeholder="例如 115-2" style="width:9em" aria-label="新學期名稱"><button class="btn p" type="submit">建立並設為本學期</button><button class="btn" type="button" id="termCancel">取消</button><span class="err" id="termErr"></span></form>
+    <span class="note" style="margin:0;flex-basis:100%">開新學期後，課次、學生名單和進度表會從新學期開始；舊學期的資料都保留，切換上面的學期就能回看。</span>
+  </div>
   <div class="warn" id="cfgWarn" hidden>網站尚未設定 Firebase。請依照 README 的步驟，把 Firebase 設定貼到 firebase-config.js。</div>
 
   <!-- 學生登入／註冊 -->

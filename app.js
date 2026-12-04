@@ -20,7 +20,13 @@ const sidEmail = sid => sid.toLowerCase() + "@" + STUDENT_DOMAIN;
 /* ---------- 狀態 ---------- */
 let acts = [], S = { idx: 0, running: false, remain: 0, endsAt: 0 };
 let role = null, sid = null, authUser = null, me = null, page = "class", wantTeacher = false;
-let students = [], presence = [], works = [], comments = [];
+let students = [], allStudents = [], presence = [], works = [], comments = [];
+/* 學期：現有資料沒有學期欄位的，一律視為 115-1 */
+const DEF_TERM = "115-1", okTerm = t => typeof t === "string" && /^[0-9A-Za-z_-]{1,12}$/.test(t);
+let curTerm = DEF_TERM, termList = [DEF_TERM], viewTerm = null, hallTerm = null;
+const tOf = x => okTerm(x && x.term) ? x.term : DEF_TERM;
+const sTerms = x => Array.isArray(x.terms) && x.terms.filter(okTerm).length ? x.terms.filter(okTerm) : [DEF_TERM];
+const vTerm = () => viewTerm || curTerm;
 let hallI = 0, openSid = null, showMy = false, lastHalls = null;
 const imgCache = new Map(), visited = new Set(ls.get("ai-visited", []));
 const unsubs = [];
@@ -43,7 +49,7 @@ function renderStage() {
   $("stage").innerHTML = `<span class="kind ${KC[a.k] || ""}">${acts.length ? `第 ${S.idx + 1} 關 · ` : ""}${esc(a.k)}</span>
    <h3>${esc(a.t)}</h3><p>${esc(a.d)}</p>
    ${acts.length ? `<div class="timer${ms < 60000 && ms > 0 ? " low" : ""}" id="tm">${fmt(ms)}</div><div class="paused" id="ps"></div>` : ""}
-   <div style="margin-top:14px">${a.k === "規劃表" ? (a.l && lessons.some(x => x.id === a.l) ? `<a class="go" href="#plan-${esc(a.l)}">開啟規劃表</a>` : `<span class="nolink">老師尚未指定規劃表</span>`) : u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener">開啟${a.k === "Wordwall" ? "遊戲" : a.k === "表單" ? "表單" : "連結"}</a>` : (a.k === "Wordwall" || a.k === "表單" ? `<span class="nolink">老師尚未設定連結</span>` : "")}</div>`;
+   <div style="margin-top:14px">${a.k === "規劃表" ? (a.l && allLessons.some(x => x.id === a.l) ? `<a class="go" href="#plan-${esc(a.l)}">開啟規劃表</a>` : `<span class="nolink">老師尚未指定規劃表</span>`) : u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener">開啟${a.k === "Wordwall" ? "遊戲" : a.k === "表單" ? "表單" : "連結"}</a>` : (a.k === "Wordwall" || a.k === "表單" ? `<span class="nolink">老師尚未設定連結</span>` : "")}</div>`;
   tick();
 }
 function tick() {
@@ -97,7 +103,10 @@ async function saveCls(sid0, v) {
   const cls = v.trim().slice(0, 20);
   await setDoc(doc(fs, "students", sid0), { cls, updatedAt: Date.now() }, { merge: true });
   const gx = await getDoc(doc(fs, "gidOf", sid0)).catch(() => null);
-  if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { cls }, { merge: true });
+  if (gx && gx.exists() && okId(gx.data().g)) {
+    const g = gx.data().g; await setDoc(doc(fs, "gal", g), { cls }, { merge: true });
+    for (const w of works.filter(w => w.g === g && w.term === curTerm)) await setDoc(doc(fs, "gworks", w.id), { cls }, { merge: true }).catch(() => { });
+  }
 }
 function renderRecords() {
   if (role !== "teacher") return;
@@ -152,6 +161,36 @@ $("copyCsv").onclick = async () => {
   setTimeout(() => $("copyCsv").textContent = "複製成 CSV", 2000);
 };
 
+/* ---------- 學期列 ---------- */
+let termReady = false, termNewOpen = false;
+function renderTermBar() {
+  const tv = role === "teacher", sv = role === "student" && page === "plan";
+  const stuTerms = [...new Set([curTerm, ...allLessons.filter(l => l.open || planOf(sid, l.id)).map(tOf)])];
+  const show = (tv && page !== "hall") || (sv && stuTerms.length > 1);
+  $("termBar").hidden = !show; if (!show) return;
+  const opts = tv ? termList : stuTerms.sort();
+  $("termSel").innerHTML = [...new Set([...opts, vTerm()])].sort().reverse().map(t => `<option value="${esc(t)}"${t === vTerm() ? " selected" : ""}>${esc(t)} 學期${t === curTerm ? "（本學期）" : ""}</option>`).join("");
+  $("termCur").textContent = tv ? `學生目前使用：${curTerm} 學期` : "";
+  $("termSet").hidden = !tv || vTerm() === curTerm || staffRole === "ta";
+  $("termNew").hidden = !tv || staffRole === "ta" || termNewOpen; $("termNewF").hidden = !termNewOpen;
+}
+$("termSel").onchange = e => { viewTerm = e.target.value; pSel = null; pvSel = null; mxLesson = null; qLesson = null; applyTerm(); renderTermBar(); render(); };
+$("termNew").onclick = () => { termNewOpen = true; renderTermBar(); $("termIn").value = guessNext(curTerm); $("termIn").focus(); };
+$("termCancel").onclick = () => { termNewOpen = false; renderTermBar(); };
+const guessNext = t => { const m = /^(\d+)-(\d)$/.exec(t); return m ? (m[2] === "1" ? `${m[1]}-2` : `${+m[1] + 1}-1`) : ""; };
+async function setCurTerm(t, add) {
+  const list = [...new Set([...termList, t])].sort();
+  await setDoc(doc(fs, "live", "term"), { cur: t, list }, { merge: true });
+}
+$("termNewF").onsubmit = e => {
+  e.preventDefault(); const t = $("termIn").value.trim();
+  if (!okTerm(t)) { $("termErr").textContent = "學期名稱只能用數字、英文和 -，例如 115-2。"; return; }
+  if (termList.includes(t)) { $("termErr").textContent = "這個學期已經存在。"; return; }
+  $("termErr").textContent = "";
+  setCurTerm(t).then(() => { termNewOpen = false; viewTerm = t; applyTerm(); renderTermBar(); render(); }).catch(() => $("termErr").textContent = "建立失敗，請檢查網路。");
+};
+$("termSet").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = `確定讓學生改用 ${vTerm()}？`; return; } b.dataset.sure = ""; b.textContent = "設為本學期"; setCurTerm(vTerm()).catch(() => { }); };
+
 /* ---------- 版面切換 ---------- */
 function render() {
   const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
@@ -174,6 +213,7 @@ function render() {
     : pp ? (tv ? "設定每堂課的作業與題目，追蹤全班規劃進度並給回饋。" : "每堂課動手前先規劃，課後寫下反思。一整學期的規劃會串成你的學習歷程。")
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
+  renderTermBar();
   if (hp) { renderHall(); return; }
   if (pp && !needLogin) { if (role === "teacher" || me) renderPlan(); return; }
   if (needLogin) return;
@@ -219,7 +259,7 @@ async function claimProfile(prof, user) {
   await setDoc(doc(fs, "links", user.uid), { sid: prof.sid });
   const now = Date.now(), ex = await getDoc(doc(fs, "students", prof.sid));
   if (ex.exists()) await setDoc(doc(fs, "students", prof.sid), { ...prof, updatedAt: now }, { merge: true });
-  else await setDoc(doc(fs, "students", prof.sid), { ...prof, createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
+  else await setDoc(doc(fs, "students", prof.sid), { ...prof, terms: [curTerm], createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
   const gx = await getDoc(doc(fs, "gidOf", prof.sid)).catch(() => null);
   if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: prof.nick || "匿名同學", cls: prof.cls || "", seat: "" }, { merge: true }).catch(() => { });
 }
@@ -322,9 +362,10 @@ const gFor = s => s === sid ? myG : gOfSid[s] || null;
 function startHall() {
   if (hallStarted || !fs) return; hallStarted = true;
   const fail = () => { $("hallWarn").hidden = false; $("hallWarn").textContent = "展覽館讀取失敗，請重新整理。"; };
+  onSnapshot(doc(fs, "live", "term"), s => { const x = s.exists() ? s.data() : {}; curTerm = okTerm(x.cur) ? x.cur : DEF_TERM; termList = [...new Set([DEF_TERM, ...(Array.isArray(x.list) ? x.list.filter(okTerm) : []), curTerm])].sort(); termReady = true; applyTerm(); renderTermBar(); if (page === "hall") renderHall(); else if (page === "plan" && (role === "teacher" || me)) renderPlan(); else if (role === "teacher") renderRecords(); }, () => { termReady = true; });
   onSnapshot(doc(fs, "live", "hall"), s => { const x = s.exists() ? s.data() : {}; hallCfg = { guest: x.guest !== false }; if (page === "hall") renderHall(); }, () => { });
   onSnapshot(collection(fs, "gal"), s => { gal = s.docs.map(d => { const x = d.data() || {}; return { g: d.id, name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), intro: str(x.intro, 400) }; }); if (page === "hall") renderHall(); }, fail);
-  onSnapshot(collection(fs, "gworks"), s => { works = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, g: str(x.g, 64), t: str(x.t, 40), d: str(x.d, 300), thumb: typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? x.thumb : "", at: +x.at || 0 }; }); if (page === "hall") renderHall(); }, fail);
+  onSnapshot(collection(fs, "gworks"), s => { works = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, term: tOf(x), cls: str(x.cls, 20), g: str(x.g, 64), t: str(x.t, 40), d: str(x.d, 300), thumb: typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? x.thumb : "", at: +x.at || 0 }; }); if (page === "hall") renderHall(); }, fail);
   onSnapshot(collection(fs, "gcomments"), s => { comments = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, booth: str(x.booth, 64), work: str(x.work, 64), by: str(x.by, 128), name: str(x.name, 20), text: str(x.text, 200), stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || 0, guest: x.guest === true }; }); if (page === "hall") renderBooth(); }, () => { });
 }
 // 學生第一次佈置攤位時，建立匿名攤位代號
@@ -372,29 +413,37 @@ async function migrateHall() {
   } catch (e) { console.warn("展覽館資料搬移未完成", e); } finally { migrating = false; }
 }
 const seatN = s => { const n = parseInt(s, 10); return isNaN(n) ? 999 : n; };
+// 展館 = 年份（每年一館），全部公開，最新的年份排最前面
+const yOf = at => at ? new Date(at).getFullYear() : new Date().getFullYear();
 function halls() {
-  const withWorks = new Set(works.map(w => w.g));
-  const list = gal.filter(b => withWorks.has(b.g) || (myG && b.g === myG)).map(b => ({ ...b, works: works.filter(w => w.g === b.g).sort((x, y) => x.at - y.at) }));
-  const names = [...new Set(list.map(b => b.cls || "未分班"))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  const hs = names.map((n, hi) => {
-    const L = String.fromCharCode(65 + (hi % 26));
-    const bs = list.filter(b => (b.cls || "未分班") === n).sort((a, b) => seatN(a.seat) - seatN(b.seat) || a.name.localeCompare(b.name, "zh-Hant") || a.g.localeCompare(b.g)).map((b, i) => ({ ...b, code: `${L}${pad(hi + 1)}-${pad(i + 1)}` }));
-    return { name: n, L, list: bs };
+  const groups = new Map();
+  for (const w of works) {
+    const b = gal.find(x => x.g === w.g); if (!b) continue;
+    const y = yOf(w.at);
+    if (!groups.has(y)) groups.set(y, { y, m: new Map() });
+    const G = groups.get(y);
+    if (!G.m.has(b.g)) G.m.set(b.g, { ...b, works: [] }); G.m.get(b.g).works.push(w);
+  }
+  const mine = myG && gal.find(x => x.g === myG), ny = new Date().getFullYear();
+  if (mine) { if (!groups.has(ny)) groups.set(ny, { y: ny, m: new Map() }); const G = groups.get(ny); if (!G.m.has(myG)) G.m.set(myG, { ...mine, works: [] }); }
+  const hs = [...groups.values()].sort((a, b) => b.y - a.y).map((G, hi) => {
+    const bs = [...G.m.values()].map(b => ({ ...b, works: b.works.sort((x, y) => x.at - y.at) })).sort((a, b) => (a.works[0]?.at || 9e15) - (b.works[0]?.at || 9e15) || a.g.localeCompare(b.g)).map((b, i) => ({ ...b, k: G.y + "#" + b.g, code: `${G.y}-${pad(i + 1)}` }));
+    return { name: `${G.y} 展館`, L: String(G.y), list: bs };
   });
   return { hs, flat: hs.flatMap(h => h.list) };
 }
 function renderHall() {
   const H = halls(); lastHalls = H; if (hallI >= H.hs.length) hallI = 0;
-  if (pendingBooth) { const b = H.flat.find(x => x.code.toLowerCase() === pendingBooth); if (b) { openSid = b.g; pendingBooth = null; } }
-  $("hallSel").innerHTML = H.hs.length ? H.hs.map((h, i) => `<option value="${i}"${i === hallI ? " selected" : ""}>${esc(h.L)} 館 · ${esc(h.name)}（${h.list.length} 攤）</option>`).join("") : `<option>尚未開館</option>`;
+  if (pendingBooth) { const b = H.flat.find(x => x.code.toLowerCase() === pendingBooth); if (b) { openSid = b.k; pendingBooth = null; } }
+  $("hallSel").innerHTML = H.hs.length ? H.hs.map((h, i) => `<option value="${i}"${i === hallI ? " selected" : ""}>${esc(h.name)}（${h.list.length} 攤）</option>`).join("") : `<option>尚未開館</option>`;
   $("myBtn").hidden = role !== "student";
   $("hallGuestW").hidden = role !== "teacher"; $("hallGuest").checked = hallCfg.guest;
   $("hq").placeholder = role === "teacher" ? "搜尋暱稱、姓名或學號" : "搜尋暱稱";
   const seen = H.flat.filter(b => visited.has(b.g)).length;
   $("visited").textContent = H.flat.length ? `已參觀 ${seen} / ${H.flat.length} 個攤位` : "";
   const q = $("hq").value.trim().toLowerCase(), h = H.hs[hallI];
-  const bs = h ? h.list.filter(b => !q || (b.name + " " + (role === "teacher" ? (sidOfG[b.g] || "") + " " + (students.find(x => x.sid === sidOfG[b.g])?.name || "") : "")).toLowerCase().includes(q)) : [];
-  $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${myG && b.g === myG ? " mine" : ""}" data-b="${esc(b.g)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.g) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
+  const bs = h ? h.list.filter(b => !q || (b.name + " " + (role === "teacher" ? (sidOfG[b.g] || "") + " " + (allStudents.find(x => x.sid === sidOfG[b.g])?.name || "") : "")).toLowerCase().includes(q)) : [];
+  $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${myG && b.g === myG ? " mine" : ""}" data-b="${esc(b.k)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.g) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
   $("floor").hidden = !bs.length || wMode;
   $("modeWalk").setAttribute("aria-pressed", wMode); $("modeList").setAttribute("aria-pressed", !wMode);
   $("walk").hidden = !bs.length || !wMode; if (wMode && bs.length) renderWalk(bs); else if (!bs.length) $("wCard").hidden = true;
@@ -409,10 +458,10 @@ async function loadImg(id) {
 const cmItem = c => `<li><div class="who"><span>${esc(c.name || (c.guest ? "路人" : "同學"))}${c.stars ? ` · <span class="stars">${starTxt(c.stars)}</span>` : ""}</span><span>${esc(dt(c.at))}${(!c.guest && authUser && c.by === authUser.uid) || role === "teacher" ? ` · <button class="lnk" data-del="${esc(c.id)}">刪除</button>` : ""}</span></div>${esc(c.text)}</li>`;
 const starSel = id => `<select data-st="${esc(id)}" aria-label="評分"><option value="0">評分（選填）</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${starTxt(n)}</option>`).join("")}</select>`;
 function renderBooth() {
-  const H = lastHalls, b = openSid && H ? H.flat.find(x => x.g === openSid) : null; $("booth").hidden = !b; if (!b) return;
+  const H = lastHalls, b = openSid && H ? H.flat.find(x => x.k === openSid) : null; $("booth").hidden = !b; if (!b) return;
   const i = H.flat.indexOf(b); $("bPrev").disabled = i <= 0; $("bNext").disabled = i >= H.flat.length - 1;
   $("bCode").textContent = "攤位 " + b.code; $("bName").textContent = b.name;
-  $("bCls").textContent = (b.cls || "未分班") + (role === "teacher" && sidOfG[b.g] ? ` · ${students.find(x => x.sid === sidOfG[b.g])?.name || ""}（${sidOfG[b.g]}，只有老師看得到）` : ""); $("bIntro").textContent = b.intro || "";
+  $("bCls").textContent = (b.cls || "") + (role === "teacher" && sidOfG[b.g] ? ` · ${allStudents.find(x => x.sid === sidOfG[b.g])?.name || ""}（${sidOfG[b.g]}，只有老師看得到）` : ""); $("bIntro").textContent = b.intro || "";
   const open = [...$("bWorks").querySelectorAll("textarea[data-tx], input[data-nk]")].some(t => t.value);
   if (open) return; // 正在輸入點評時不重畫，避免打字內容消失
   const mem = isMember();
@@ -420,7 +469,7 @@ function renderBooth() {
     const cs = comments.filter(c => c.booth === b.g && c.work === wk.id).sort((x, y) => x.at - y.at), rs = cs.filter(c => c.stars > 0), avg = rs.length ? rs.reduce((s, c) => s + c.stars, 0) / rs.length : 0;
     const ms = cs.filter(c => !c.guest), gs = cs.filter(c => c.guest);
     return `<div class="work"><div class="im" data-img="${esc(wk.id)}">${wk.thumb ? `<img src="${esc(wk.thumb)}" alt="${esc(wk.t)}">` : ""}</div>
-    <div class="row" style="justify-content:space-between"><h4>${esc(wk.t)}</h4>${rs.length ? `<span class="stars">${starTxt(Math.round(avg))} <small style="color:var(--mut)">${avg.toFixed(1)}（${rs.length}）</small></span>` : ""}</div>
+    <div class="row" style="justify-content:space-between"><h4>${esc(wk.t)} <span class="tchip">${yOf(wk.at)}</span></h4>${rs.length ? `<span class="stars">${starTxt(Math.round(avg))} <small style="color:var(--mut)">${avg.toFixed(1)}（${rs.length}）</small></span>` : ""}</div>
     ${wk.d ? `<p style="margin:0">${esc(wk.d)}</p>` : ""}
     ${role === "teacher" ? `<div><button class="lnk" data-rm="${esc(wk.id)}">移除這件作品（教師管理）</button></div>` : ""}
     <div class="cols2">
@@ -434,16 +483,17 @@ function renderBooth() {
   }).join("") : `<p class="note">這個攤位還沒有作品。</p>`;
   for (const box of $("bWorks").querySelectorAll("[data-img]")) loadImg(box.dataset.img).then(src => { if (src && src.startsWith("data:image/")) { const im = box.querySelector("img") || box.appendChild(document.createElement("img")); im.src = src; } });
 }
-function openBooth(g) {
-  openSid = g; visited.add(g); ls.set("ai-visited", [...visited]);
-  const b = lastHalls && lastHalls.flat.find(x => x.g === g);
-  if (b) { const hi = lastHalls.hs.findIndex(h => h.list.some(x => x.g === g)); if (hi >= 0) hallI = hi; try { location.hash = "booth-" + b.code.toLowerCase(); } catch (e) { } }
+function openBooth(k) {
+  const g = k; openSid = k; const bb = lastHalls && lastHalls.flat.find(x => x.k === k); if (bb) { visited.add(bb.g); ls.set("ai-visited", [...visited]); }
+  const b = lastHalls && lastHalls.flat.find(x => x.k === g);
+  if (b) { const hi = lastHalls.hs.findIndex(h => h.list.some(x => x.k === g)); if (hi >= 0) hallI = hi; try { location.hash = "booth-" + b.code.toLowerCase(); } catch (e) { } }
   $("bWorks").innerHTML = ""; renderHall();
   $("booth").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
-function step(d) { const H = lastHalls; if (!H || !openSid) return; const i = H.flat.findIndex(x => x.g === openSid), n = H.flat[i + d]; if (n) openBooth(n.g); }
+function step(d) { const H = lastHalls; if (!H || !openSid) return; const i = H.flat.findIndex(x => x.k === openSid), n = H.flat[i + d]; if (n) openBooth(n.k); }
 $("floor").onclick = e => { const b = e.target.closest("[data-b]"); if (b) openBooth(b.dataset.b); };
 $("hallSel").onchange = e => { hallI = +e.target.value || 0; renderHall(); };
+
 $("hq").oninput = renderHall;
 $("hallGuest").onchange = e => { setDoc(doc(fs, "live", "hall"), { guest: e.target.checked }, { merge: true }).catch(() => { $("hallWarn").hidden = false; $("hallWarn").textContent = "設定沒有儲存，請檢查網路。"; }); };
 $("bPrev").onclick = () => step(-1); $("bNext").onclick = () => step(1);
@@ -460,7 +510,7 @@ $("bWorks").onclick = async e => {
     if (gw) { const last = ls.get("ai-guest-at", 0); if (Date.now() - last < 30000) { $("hallWarn").hidden = false; $("hallWarn").textContent = "留言太快了，請等 30 秒再送出下一則。"; return; } }
     btn.disabled = true;
     try {
-      const base = { booth: openSid, work: id, text, stars: +st.value || 0, at: Date.now() };
+      const ob = lastHalls && lastHalls.flat.find(x => x.k === openSid); if (!ob) return; const base = { booth: ob.g, work: id, text, stars: +st.value || 0, at: Date.now() };
       if (gw) { await addDoc(collection(fs, "gcomments"), { ...base, by: "", name: (nk && nk.value.trim().slice(0, 20)) || "路人", guest: true }); ls.set("ai-guest-at", Date.now()); }
       else await addDoc(collection(fs, "gcomments"), { ...base, by: authUser.uid, name: role === "teacher" ? "老師" : me?.nick || "同學", guest: false });
       tx.value = ""; if (nk) nk.value = ""; renderBooth();
@@ -578,11 +628,11 @@ function wShow(i, open) {
   if (!b) { card.hidden = true; card.innerHTML = ""; return; }
   const ws = b.works, cs = n => comments.filter(c => c.booth === b.g && c.work === n.id).length;
   card.hidden = false;
-  card.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="kind">攤位 ${esc(b.code)}</span> <strong style="font-size:18px">${esc(b.name)}</strong> <span class="note" style="margin:0">${esc(b.cls || "")}</span></div><button class="btn p" data-wopen="${esc(b.g)}">看大圖與點評</button></div>
+  card.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="kind">攤位 ${esc(b.code)}</span> <strong style="font-size:18px">${esc(b.name)}</strong> <span class="note" style="margin:0">${esc(b.cls || "")}</span></div><button class="btn p" data-wopen="${esc(b.k)}">看大圖與點評</button></div>
     ${b.intro ? `<p style="margin:6px 0">${esc(b.intro)}</p>` : ""}
-    <div class="wcw">${ws.map(w => `<figure><img src="${esc(w.thumb)}" alt="${esc(w.t)}"><figcaption>${esc(w.t)}<small> · ${cs(w)} 則點評</small></figcaption></figure>`).join("") || `<p class="note">這個攤位還沒有作品。</p>`}</div>`;
+    <div class="wcw">${ws.map(w => `<figure><img src="${esc(w.thumb)}" alt="${esc(w.t)}"><figcaption>${esc(w.t)} <span class="tchip">${yOf(w.at)}</span><small> · ${cs(w)} 則點評</small></figcaption></figure>`).join("") || `<p class="note">這個攤位還沒有作品。</p>`}</div>`;
   if (!visited.has(b.g)) { visited.add(b.g); ls.set("ai-visited", [...visited]); }
-  if (open) openBooth(b.g);
+  if (open) openBooth(b.k);
 }
 $("wCard").onclick = e => { const b = e.target.closest("[data-wopen]"); if (b) openBooth(b.dataset.wopen); };
 $("wFloor").onclick = e => {
@@ -660,7 +710,7 @@ $("upf").onsubmit = async e => {
     if (!img || !thumb) throw new Error("too_big");
     const g = await ensureG(), id = newId();
     await setDoc(doc(fs, "gimgs", id), { g, img });
-    await setDoc(doc(fs, "gworks", id), { g, t: $("upT").value.trim().slice(0, 40) || "未命名作品", d: $("upD").value.trim().slice(0, 300), thumb, at: Date.now() });
+    await setDoc(doc(fs, "gworks", id), { g, t: $("upT").value.trim().slice(0, 40) || "未命名作品", d: $("upD").value.trim().slice(0, 300), thumb, at: Date.now(), term: curTerm, cls: me.cls || "" });
     $("upf").reset(); $("myMsg").textContent = "上傳完成！";
   } catch (err) { $("myMsg").textContent = err.message === "too_big" ? "圖片太大，壓縮後仍超過限制，請換一張。" : "上傳失敗，請檢查網路後再試。"; }
   $("upBtn").disabled = false; renderMy();
@@ -687,7 +737,8 @@ const DEFAULT_Q = [
   { label: "下次想改進的地方", hint: "這一題會出現在下一堂課規劃的最上方", type: "long", sec: "B", req: false, carry: true },
   { label: "本堂作品", hint: "從你的展覽館攤位選一件", type: "work", sec: "B", req: false }
 ];
-let lessons = [], plans = [], admins = [], staffRole = null;
+let lessons = [], allLessons = [], plans = [], admins = [], staffRole = null;
+function applyTerm() { lessons = allLessons.filter(l => tOf(l) === vTerm()); students = allStudents.filter(s => s.terms.includes(vTerm())); }
 let pSel = null, pDraft = null, pSaveT = null, pTab = "prog", pvSel = null, lEd = null, qEd = null;
 const isOwnerUI = () => staffRole === "owner", canManage = () => staffRole === "owner" || staffRole === "teacher";
 const fid = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -699,6 +750,7 @@ function planStatus(p) { if (!p) return ["", "未開始"]; if (p.tc) return ["f"
 
 function renderPlan() {
   const tv = role === "teacher";
+  if (pSel) { const L = allLessons.find(x => x.id === pSel); if (L && tOf(L) !== vTerm()) { viewTerm = tOf(L); applyTerm(); renderTermBar(); } }
   $("pStu").hidden = tv; $("pTea").hidden = !tv;
   if (tv) return renderPlanTeacher();
   renderPlanStudent();
@@ -884,7 +936,7 @@ $("pCsv").onclick = async () => {
 
 /* 課次與題目 */
 let qLesson = null;
-function saveLesson(l) { return setDoc(doc(fs, "lessons", l.id), { o: l.o, title: l.title, date: l.date, brief: l.brief, open: l.open, fields: l.fields }); }
+function saveLesson(l) { return setDoc(doc(fs, "lessons", l.id), { term: tOf(l), o: l.o, title: l.title, date: l.date, brief: l.brief, open: l.open, fields: l.fields }); }
 function renderLessonsAdmin() {
   const can = canManage();
   $("lAdd").hidden = !can; $("qAdd").hidden = !can; $("qCopy").hidden = !can; $("qTpl").hidden = !can;
@@ -909,7 +961,7 @@ function renderEdBox() {
       ${l ? "" : `<p class="note">新課次會自動套用預設題目，之後可以再改。</p>`}`;
     $("lX").onclick = () => { lEd = null; renderEdBox(); };
     $("lF").onsubmit = e => { e.preventDefault();
-      const base = l ? { ...l } : { id: "L" + Date.now().toString(36), o: (lessons.reduce((m, x) => Math.max(m, x.o), 0) || 0) + 1, fields: cleanQ(DEFAULT_Q.map(q => ({ ...q, id: fid() }))) };
+      const base = l ? { ...l } : { id: "L" + Date.now().toString(36), term: vTerm(), o: (lessons.reduce((m, x) => Math.max(m, x.o), 0) || 0) + 1, fields: cleanQ(DEFAULT_Q.map(q => ({ ...q, id: fid() }))) };
       const nl = { ...base, title: $("lT").value.trim().slice(0, 60) || "未命名課次", date: $("lD").value.trim().slice(0, 20), brief: $("lB").value.trim().slice(0, 2000), open: $("lO").checked };
       saveLesson(nl).then(() => { lEd = null; qLesson = nl.id; renderLessonsAdmin(); }).catch(() => $("lErr").textContent = "儲存失敗，請確認你有老師權限。"); };
     if (l) $("lDel").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定刪除？學生已寫的規劃會保留"; return; } deleteDoc(doc(fs, "lessons", l.id)).then(() => { lEd = null; renderLessonsAdmin(); }); };
@@ -1011,16 +1063,17 @@ function subscribe() {
     if (!s.exists()) { me = null; render(); return; }
     const d = s.data(), first = !me;
     me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
+    if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
     if (first) { render(); logEnter(); beat(true); } else renderMine();
   }));
   const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };
-  unsubs.push(onSnapshot(collection(fs, "lessons"), s => { lessons = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, o: +x.o || 0, title: str(x.title, 60) || "未命名課次", date: str(x.date, 20), brief: str(x.brief, 2000), open: !!x.open, fields: cleanQ(x.fields) }; }).sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); reP(); if (page === "class") renderStage(); }, () => { }));
+  unsubs.push(onSnapshot(collection(fs, "lessons"), s => { allLessons = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, term: tOf(x), o: +x.o || 0, title: str(x.title, 60) || "未命名課次", date: str(x.date, 20), brief: str(x.brief, 2000), open: !!x.open, fields: cleanQ(x.fields) }; }).sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); applyTerm(); renderTermBar(); reP(); if (page === "class") renderStage(); }, () => { }));
   const normP = d => { const x = d.data() || {}; return { id: d.id, sid: str(x.sid, 20), lid: str(x.lid, 40), a: x.a && typeof x.a === "object" ? x.a : {}, status: x.status === "submitted" ? "submitted" : "draft", updatedAt: +x.updatedAt || 0, submittedAt: +x.submittedAt || 0, tc: str(x.tc, 1000), tcAt: +x.tcAt || 0 }; };
   if (role === "student") unsubs.push(onSnapshot(query(collection(fs, "plans"), where("sid", "==", sid)), s => { plans = s.docs.map(normP); if (page === "plan" && !(s.metadata && s.metadata.hasPendingWrites)) { if (pSaveT) return; const keep = document.activeElement && $("pEd").contains(document.activeElement); if (!keep) renderPlanStudent(); else { const p = planOf(sid, pSel), st = $("pSt"); if (st && p) { const [c, t] = planStatus(p); st.className = "chip " + c; st.textContent = t + " · " + dt(p.updatedAt); } } } }, () => { }));
   if (role === "teacher") {
     unsubs.push(onSnapshot(collection(fs, "plans"), s => { plans = s.docs.map(normP); if (page === "plan") { const ta = document.activeElement; if (ta && ta.id === "tcIn") return; renderPlan(); } }, () => { }));
     unsubs.push(onSnapshot(collection(fs, "admins"), s => { admins = s.docs.map(d => { const x = d.data() || {}; return { email: d.id, name: str(x.name, 20), role: RL[x.role] ? x.role : "ta" }; }); if (page === "plan" && pTab === "adm") renderAdmins(); }, () => { }));
-    unsubs.push(onSnapshot(collection(fs, "students"), s => { students = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
+    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "gidOf", sid), s => { myG = s.exists() && okId(s.data().g) ? s.data().g : null; if (page === "hall") renderHall(); }, () => { }));
@@ -1028,9 +1081,9 @@ function subscribe() {
 }
 
 async function resolveRole(u) {
-  authUser = u; me = null; students = []; presence = []; myG = null; gOfSid = {}; sidOfG = {};
+  authUser = u; me = null; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
-  const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = [];
+  const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = [];
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
   else if (email && !email.endsWith("@" + STUDENT_DOMAIN)) { try { const a = await getDoc(doc(fs, "admins", email)); if (a.exists() && RL[a.data().role]) staffRole = a.data().role; } catch (e) { } }
   if (staffRole) {
