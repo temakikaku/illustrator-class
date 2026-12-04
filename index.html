@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Illustrator 課堂互動平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 明快、像一堂有節奏的實作課，老師好控、學生一眼就懂
+   IDEA: Illustrator 的工作區域：灰色剪貼板上的白色畫板，鋼筆路徑串起每個關卡
+   PICTURE: 一條貝茲曲線，錨點就是關卡，目前關卡是被選取的實心錨點與控制把手
+   COLOUR and TYPE: 剪貼板灰 + 白畫板，選取藍 #1473e6 為主，洋紅 #e0218a 為重點；Noto Sans TC
+   LAYOUT: 頂部工具列；路徑關卡圖；下方大畫板放目前關卡；教師端多一欄控制與名單 */
+:root{color-scheme:light dark;--ai:#ff9a00;--aidk:#330000;--bg:light-dark(#f6efe8,#1a0a00);--board:light-dark(#fff,#2b0d00);--ink:light-dark(#2a0f00,#f8eadb);--mut:light-dark(#6e5a4c,#c9ab90);--line:light-dark(#e2d3c4,#4d2510);--sel:light-dark(#a34f00,#ffb547);--acc:light-dark(#330000,#ff9a00);--onacc:light-dark(#ff9a00,#330000);--warn:light-dark(#c0392b,#ff7a59);--bar:#330000}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px max(5vw,16px);background:var(--bar);color:#f8eadb;border-bottom:3px solid var(--ai)}
+.top .who{color:#e6c9a8}.top .tabs button:not([aria-pressed=true]){background:transparent;color:#f8eadb;border-color:#6b3a1a}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700}
+.logo{width:34px;height:34px;border-radius:7px;background:#330000;color:var(--ai);border:2px solid var(--ai);display:grid;place-items:center;font-weight:900;font-size:15px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button,.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ai);border-color:var(--ai);color:var(--aidk)}
+.btn.p{background:var(--ai);border-color:var(--ai);color:var(--aidk)}
+.btn.a{background:var(--acc);border-color:var(--ai);color:var(--onacc)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mut);margin:0 0 18px}
+.fig{position:relative;height:150px;background:var(--board);border-radius:12px;box-shadow:0 1px 0 var(--line),0 8px 24px #0000001a}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.status{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 22px;color:var(--mut);font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#9a9a9a;margin-inline-end:6px}
+.dot.on{background:#1aa35a}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+@media(min-width:900px){.grid.t{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+.art{background:var(--board);border-radius:12px;padding:clamp(20px,3vw,36px);box-shadow:0 8px 24px #0000001a;position:relative}
+.art::before{content:"";position:absolute;inset:10px;border:1px dashed var(--line);border-radius:6px;pointer-events:none}
+.kind{display:inline-block;font-size:13px;font-weight:700;color:var(--aidk);background:var(--ai);padding:2px 10px;border-radius:99px}
+.kind.w{background:var(--acc);color:var(--onacc)}.kind.f{background:#7a4cd9;color:#fff}.kind.h{background:#1a7f4a;color:#fff}
+.stage h3{font-size:clamp(24px,3.4vw,36px);line-height:1.15;margin:10px 0;text-wrap:balance}
+.stage p{max-width:62ch;margin:0 0 16px}
+.timer{font-size:clamp(48px,9vw,96px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em;margin:8px 0 4px;white-space:nowrap}
+.timer.low{color:var(--warn)}
+.paused{color:var(--mut);font-size:14px;min-height:22px}
+.go{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;background:var(--acc);color:var(--onacc);text-decoration:none;font-weight:700}
+.nolink{color:var(--mut);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl{display:grid;gap:14px}
+label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+input,select,textarea{font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--board);color:var(--ink);min-height:44px;width:100%}
+textarea{min-height:72px;resize:vertical}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:15px}
+.list .me{outline:2px solid var(--sel)}
+.big{font-size:40px;font-weight:900;line-height:1;margin-inline-end:6px}
+.acts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.acts li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border-radius:8px;background:var(--bg)}
+.acts li.cur{outline:2px solid var(--sel)}
+.acts .n{width:28px;height:28px;display:grid;place-items:center;border:2px solid var(--sel);background:var(--board);font-size:13px;font-weight:700}
+.acts li.cur .n{background:var(--ai);color:var(--aidk)}
+.acts .meta{font-size:13px;color:var(--mut)}
+.login{max-width:440px;margin:0 auto}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+.foot{padding:24px max(5vw,16px);color:var(--mut);font-size:13px;text-align:center}
+dialog{border:0;border-radius:12px;padding:24px;background:var(--board);color:var(--ink);width:min(560px,92vw)}
+dialog::backdrop{background:#0008}
+[hidden]{display:none!important}
+@media(max-width:600px){.timer{font-size:56px}.fig{height:120px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.hist li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.hist time{color:var(--mut);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ok{color:#1aa35a;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:500}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter{height:8px;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:4px}.meter i{display:block;height:100%;background:var(--ai)}
+details summary{cursor:pointer;color:var(--sel)}
+.floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px;padding:22px;background:repeating-linear-gradient(0deg,transparent 0 39px,var(--line) 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,var(--line) 39px 40px);background-color:var(--board);border-radius:12px;box-shadow:0 8px 24px #0000001a}
+.booth{all:unset;cursor:pointer;display:grid;background:var(--board);border:2px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 6px 0 var(--line);transition:transform .15s}
+.booth:hover,.booth:focus-visible{transform:translateY(-3px);border-color:var(--sel)}
+.booth:focus-visible{outline:3px solid var(--acc)}
+.booth .cv{aspect-ratio:4/3;background:var(--bg);display:grid;place-items:center;overflow:hidden;color:var(--mut);font-size:13px}
+.booth .cv img{width:100%;height:100%;object-fit:cover}
+.booth .lb{padding:8px 10px;border-top:4px solid var(--sel);display:grid;gap:2px}
+.booth .code{font-size:12px;font-weight:700;color:var(--sel)}
+.booth .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.booth .vs{font-size:12px;color:#1aa35a}
+.booth.mine .lb{border-top-color:var(--acc)}
+.works{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.work{flex:0 0 min(560px,88%);scroll-snap-align:start;background:var(--bg);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
+.work .im{background:var(--board);border-radius:8px;display:grid;place-items:center;min-height:200px;overflow:hidden}
+.work .im img{max-width:100%;max-height:420px;display:block}
+.work h4{margin:0;font-size:18px}
+.stars{color:#e8a200;white-space:nowrap}
+.cm{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cm li{background:var(--board);border-radius:8px;padding:8px 10px;font-size:15px}
+.cm .who{font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}
+.lnk{all:unset;cursor:pointer;color:var(--sel);font-size:13px}
+.mywk{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px;background:var(--bg);border-radius:8px}
+.mywk img{width:96px;height:72px;object-fit:cover;border-radius:6px;background:var(--board)}
+.who{font-size:14px;color:var(--mut)}
+.seg{display:flex;gap:6px;margin-bottom:14px}.seg button{flex:1}
+.err{color:var(--warn);font-size:14px;min-height:20px}
+.warn{background:light-dark(#fff4d6,#3a3220);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:12px}
+</style>
+
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">Ai</span><span>Illustrator 課堂互動平台</span></div>
+  <nav class="tabs">
+    <button id="tabC" aria-pressed="true">課堂</button>
+    <button id="tabH" aria-pressed="false">作品展覽館</button>
+    <span class="who" id="who"></span>
+    <button id="logout" hidden>登出</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <h1 id="title">今天的 Illustrator 實作課</h1>
+  <p class="sub" id="subt">請用學號登入。第一次使用請先註冊。</p>
+  <div class="status"><span><span class="dot" id="cdot"></span><span id="ctext">連線中…</span></span><span id="online"></span></div>
+  <div class="warn" id="cfgWarn" hidden>網站尚未設定 Firebase。請依照 README 的步驟，把 Firebase 設定貼到 firebase-config.js。</div>
+
+  <!-- 學生登入／註冊 -->
+  <section id="auth" class="art login" hidden>
+    <button class="btn p" id="sGoogle" type="button" style="width:100%">用 Google 帳號登入</button>
+    <p class="note" style="text-align:center;margin:10px 0">沒有 Google 帳號？改用學號＋密碼</p>
+    <div class="seg"><button class="btn" id="segIn" aria-pressed="true">學生登入</button><button class="btn" id="segUp" aria-pressed="false">第一次註冊</button></div>
+    <form id="inF" class="ctl">
+      <label>學號<input id="inSid" autocomplete="username" required maxlength="20"></label>
+      <label>密碼<input id="inPw" type="password" autocomplete="current-password" required minlength="6"></label>
+      <button class="btn p" type="submit">登入</button>
+      <div class="err" id="inErr"></div>
+    </form>
+    <form id="regF" class="ctl" hidden>
+      <label>學號<input id="upSid" autocomplete="username" required maxlength="20" pattern="[A-Za-z0-9]+" title="只能用英文字母和數字"></label>
+      <label>姓名<input id="upName" required maxlength="20"></label>
+      <label>班級<input id="upCls" maxlength="20" placeholder="例如：數位系一甲"></label>
+      <label>座號<input id="upSeat" maxlength="6" inputmode="numeric"></label>
+      <label>設定密碼（至少 6 個字）<input id="upPw" type="password" autocomplete="new-password" required minlength="6"></label>
+      <button class="btn p" type="submit">完成註冊，進入課堂</button>
+      <div class="err" id="upErr"></div>
+    </form>
+    <p class="note">兩種方式都可以，選一種固定使用就好。換電腦登入，學習歷程也會跟著你。忘記密碼或想換登入方式，請找老師。</p>
+    <p class="note"><a href="#teacher" style="color:var(--sel)">我是老師</a></p>
+  </section>
+
+  <!-- 首次登入：填學號綁定 -->
+  <section id="profile" class="art login" hidden>
+    <h2>完成學生資料</h2>
+    <form id="pf" class="ctl">
+      <label>學號<input id="pfSid" required maxlength="20" autocomplete="off"></label>
+      <label>姓名<input id="pfName" required maxlength="20" autocomplete="off"></label>
+      <label>班級<input id="pfCls" maxlength="20" placeholder="例如：數位系一甲" autocomplete="off"></label>
+      <label>座號<input id="pfSeat" maxlength="6" inputmode="numeric" autocomplete="off"></label>
+      <button class="btn p" type="submit" id="pfBtn">完成，進入課堂</button>
+      <div class="err" id="pfErr"></div>
+    </form>
+    <p class="note">學號送出後會綁定到這個帳號，之後不能自行更改。不是你的帳號？<button class="lnk" id="pfOut" type="button">登出</button></p>
+  </section>
+
+  <!-- 教師登入 -->
+  <section id="tauth" class="art login" hidden>
+    <h2>教師登入</h2>
+    <button class="btn p" id="tGoogle" type="button" style="width:100%">用 Google 帳號登入</button>
+    <p class="note" style="text-align:center">或用 Email 和密碼登入</p>
+    <form id="tF" class="ctl">
+      <label>教師 Email<input id="tEmail" type="email" autocomplete="username" required></label>
+      <label>密碼<input id="tPw" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">用 Email 登入</button>
+      <div class="err" id="tErr"></div>
+    </form>
+    <p class="note"><a href="#class" style="color:var(--sel)">回學生登入</a></p>
+  </section>
+  <div class="grid" id="main" hidden>
+    <section class="ctl">
+      <div class="art stage" id="stage" aria-live="polite"></div>
+      <div class="art" id="donebox" hidden>
+        <h2>完成本關</h2>
+        <label>本關心得或問題（選填）<textarea id="note" maxlength="300" placeholder="例如：我學會用鋼筆工具拉出平滑曲線，但轉角還不熟。"></textarea></label>
+        <div class="row" style="margin-top:10px"><button class="btn p" id="doneBtn">我完成了</button><span id="doneMsg" class="note" style="margin:0"></span></div>
+      </div>
+    </section>
+
+    <aside class="ctl" id="teacher" hidden>
+      <div class="art">
+        <h2>關卡控制</h2>
+        <div class="row">
+          <button class="btn" id="prev">上一關</button>
+          <button class="btn p" id="next">下一關</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn a" id="start">開始倒數</button>
+          <button class="btn" id="pause">暫停</button>
+          <button class="btn" id="reset">重設時間</button>
+        </div>
+        <label style="margin-top:12px">本關時間（分鐘）<input id="mins" type="number" min="1" max="120" step="1"></label>
+      </div>
+      <div class="art">
+        <h2><span class="big" id="cnt">0</span>位學生在線</h2>
+        <ul class="list" id="roster"></ul>
+        <p class="note" id="rnote">學生登入後會出現在這裡。</p>
+      </div>
+    </aside>
+
+    <section class="art" id="mine" hidden>
+      <h2>我的學習歷程</h2>
+      <p class="sub" id="mineSum" style="margin-bottom:10px"></p>
+      <div class="meter"><i id="mineBar" style="width:0%"></i></div>
+      <ul class="hist" id="mineList" style="margin-top:12px"></ul>
+      
+    </section>
+  </div>
+
+  <section id="records" class="art" style="margin-top:22px" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2 style="margin:0">全班學習歷程</h2>
+      <div class="row"><input id="q" placeholder="搜尋學號、姓名或班級" style="width:220px"><button class="btn" id="copyCsv">複製成 CSV</button></div>
+    </div>
+    <p class="note" id="recNote" style="margin-top:0">讀取中…</p>
+    <div class="scroll"><table class="stack" id="recTable"><thead><tr><th>學號</th><th>姓名</th><th>班級</th><th>完成關卡</th><th>最後活動</th><th>歷程</th></tr></thead><tbody id="recBody"></tbody></table></div>
+    <p class="note">複製後可直接貼到 Excel 或 Google 試算表。</p>
+  </section>
+
+  <section id="hall" hidden>
+    <div class="row" style="justify-content:space-between;margin:4px 0 16px">
+      <div class="row">
+        <label style="display:flex;align-items:center;gap:8px">展館<select id="hallSel" style="width:auto"></select></label>
+        <input id="hq" placeholder="搜尋學號或姓名" style="width:200px">
+      </div>
+      <div class="row"><span id="visited" class="note" style="margin:0"></span><button class="btn a" id="myBtn" hidden>佈置我的攤位</button></div>
+    </div>
+    <div class="warn" id="hallWarn" hidden></div>
+    <div class="floor" id="floor"></div>
+    <p class="note" id="floorNote"></p>
+
+    <article class="art" id="booth" hidden style="margin-top:22px">
+      <div class="row" style="justify-content:space-between">
+        <div><span class="kind" id="bCode"></span><h2 id="bName" style="margin:8px 0 2px;font-size:28px"></h2><div class="note" id="bCls" style="margin:0"></div></div>
+        <div class="row"><button class="btn" id="bPrev">上一攤</button><button class="btn p" id="bNext">下一攤</button><button class="btn" id="bClose">回展館</button></div>
+      </div>
+      <p id="bIntro" style="max-width:70ch"></p>
+      <div class="works" id="bWorks"></div>
+      <p class="note">左右方向鍵可切換攤位。</p>
+    </article>
+
+    <section class="art ctl" id="mybooth" hidden style="margin-top:22px">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">佈置我的攤位</h2><button class="btn" id="myClose">完成</button></div>
+      <label>攤位介紹<textarea id="myIntro" maxlength="400" placeholder="介紹你自己和這次的創作理念。"></textarea></label>
+      <div class="row"><button class="btn" id="mySaveIntro">儲存介紹</button><span class="note" id="myMsg" style="margin:0"></span></div>
+      <h3 style="margin:8px 0 0">上傳作品</h3>
+      <form id="upf" class="ctl">
+        <label>作品圖片（PNG、JPG、WebP；會自動壓縮）<input id="upFile" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+        <label>作品名稱<input id="upT" maxlength="40" required></label>
+        <label>作品說明<textarea id="upD" maxlength="300" placeholder="用了哪些工具？想表達什麼？"></textarea></label>
+        <button class="btn p" type="submit" id="upBtn">上傳到我的攤位</button>
+      </form>
+      <h3 style="margin:8px 0 0">我的作品</h3>
+      <div id="myWorks" class="ctl"></div>
+    </section>
+  </section>
+
+  <section id="manage" class="art" style="margin-top:22px" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2 style="margin:0">活動清單管理</h2>
+      <button class="btn p" id="add">新增活動</button>
+    </div>
+    <ul class="acts" id="acts"></ul>
+    <p class="note">每堂課可以重新編排活動。修改會立刻存到 Firebase，學生端會同步更新。</p><div class="row" style="margin-top:8px"><button class="btn" id="newLesson">開始新的一堂課（清空活動）</button></div>
+  </section>
+</main>
+
+<footer class="foot">Illustrator 課堂互動平台 · 教師端控制關卡，學生端即時同步並記錄學習歷程</footer>
+<dialog id="dlg">
+  <form id="ef" class="ctl" method="dialog">
+    <h2 id="dlgT">編輯活動</h2>
+    <label>活動名稱<input id="eT" required maxlength="40"></label>
+    <label>類型<select id="eK"><option>講解</option><option>Wordwall</option><option>表單</option><option>實作</option></select></label>
+    <label>說明<textarea id="eD" maxlength="300"></textarea></label>
+    <label>連結（Wordwall 或 Google 表單，https 開頭）<input id="eU" type="url" placeholder="https://wordwall.net/..."></label>
+    <label>時間（分鐘）<input id="eM" type="number" min="1" max="120"></label>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn" type="button" id="eDel">刪除此活動</button>
+      <div class="row"><button class="btn" type="button" id="eCancel">取消</button><button class="btn p" type="submit">儲存</button></div>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
