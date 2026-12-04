@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, addDoc, collection, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, addDoc, collection, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHER_EMAILS, STUDENT_DOMAIN } from "./firebase-config.js";
 
 /* ---------- 共用小工具 ---------- */
@@ -20,7 +20,7 @@ const sidEmail = sid => sid.toLowerCase() + "@" + STUDENT_DOMAIN;
 /* ---------- 狀態 ---------- */
 let acts = [], S = { idx: 0, running: false, remain: 0, endsAt: 0 };
 let role = null, sid = null, authUser = null, me = null, page = "class", wantTeacher = false;
-let students = [], presence = [], booths = [], works = [], comments = [];
+let students = [], presence = [], works = [], comments = [];
 let hallI = 0, openSid = null, showMy = false, lastHalls = null;
 const imgCache = new Map(), visited = new Set(ls.get("ai-visited", []));
 const unsubs = [];
@@ -132,26 +132,26 @@ $("copyCsv").onclick = async () => {
 /* ---------- 版面切換 ---------- */
 function render() {
   const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
-  $("tabC").textContent = tv ? "教師控制台" : "課堂";
+  $("tabC").textContent = tv ? "教師控制台" : role ? "課堂" : "登入／課堂";
   $("tabC").setAttribute("aria-pressed", !hp && !pp); $("tabH").setAttribute("aria-pressed", hp); $("tabP").setAttribute("aria-pressed", pp);
   $("tabP").hidden = !(role === "teacher" || role === "student");
   $("who").textContent = tv ? (RL[staffRole] || "老師") : me ? `${me.name}（${me.sid}）` : "";
   $("logout").hidden = !role;
   const pend = role === "pending", needLogin = !role || pend;
-  $("auth").hidden = !!role || wantTeacher;
-  $("tauth").hidden = !!role || !wantTeacher;
-  $("profile").hidden = !pend;
-  $("hall").hidden = !hp || needLogin;
+  $("auth").hidden = !!role || wantTeacher || hp;
+  $("tauth").hidden = !!role || !wantTeacher || hp;
+  $("profile").hidden = !pend || hp;
+  $("hall").hidden = !hp;
   $("plan").hidden = !pp || needLogin || (role === "student" && !me);
   $("main").hidden = hp || pp || needLogin || (role === "student" && !me);
   $("teacher").hidden = !tv; $("manage").hidden = hp || pp || !tv; $("records").hidden = hp || pp || !tv; $("main").classList.toggle("t", tv);
   $("title").textContent = hp ? "Illustrator 作品展覽館" : pp ? (tv ? "作業規劃與學習歷程" : "我的作業規劃與學習歷程") : "今天的 Illustrator 實作課";
-  $("subt").textContent = pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" : hp ? "請先登入，才能逛展覽館。" : "用 Google 帳號，或用學號＋密碼登入。")
+  $("subt").textContent = hp ? (isMember() ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。" : "歡迎參觀！不用登入就能欣賞作品，也可以留下路人點評。") : pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" :  "用 Google 帳號，或用學號＋密碼登入。")
     : hp ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。"
     : pp ? (tv ? "設定每堂課的作業與題目，追蹤全班規劃進度並給回饋。" : "每堂課動手前先規劃，課後寫下反思。一整學期的規劃會串成你的學習歷程。")
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
-  if (hp && !needLogin) { renderHall(); return; }
+  if (hp) { renderHall(); return; }
   if (pp && !needLogin) { if (role === "teacher" || me) renderPlan(); return; }
   if (needLogin) return;
   $("mins").value = cur().m;
@@ -180,7 +180,7 @@ $("regF").onsubmit = async e => {
   const s = cleanSid($("upSid").value).toLowerCase(), name = $("upName").value.trim().slice(0, 20);
   if (!/^[a-z0-9]{1,20}$/.test(s)) { $("upErr").textContent = "學號只能用英文字母和數字。"; return; }
   if (!name) { $("upErr").textContent = "請填寫姓名。"; return; }
-  const prof = { sid: s, name, cls: $("upCls").value.trim().slice(0, 20), seat: $("upSeat").value.trim().slice(0, 6) };
+  const prof = { sid: s, name, nick: $("upNick").value.trim().slice(0, 20), cls: $("upCls").value.trim().slice(0, 20), seat: $("upSeat").value.trim().slice(0, 6) };
   registering = true;
   try {
     const cred = await createUserWithEmailAndPassword(auth, sidEmail(s), $("upPw").value);
@@ -197,15 +197,15 @@ async function claimProfile(prof, user) {
   const now = Date.now(), ex = await getDoc(doc(fs, "students", prof.sid));
   if (ex.exists()) await setDoc(doc(fs, "students", prof.sid), { ...prof, updatedAt: now }, { merge: true });
   else await setDoc(doc(fs, "students", prof.sid), { ...prof, createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
-  const bx = await getDoc(doc(fs, "booths", prof.sid));
-  await setDoc(doc(fs, "booths", prof.sid), bx.exists() ? { ...prof } : { ...prof, intro: "" }, { merge: true });
+  const gx = await getDoc(doc(fs, "gidOf", prof.sid)).catch(() => null);
+  if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: prof.nick || "匿名同學", cls: prof.cls || "", seat: "" }, { merge: true }).catch(() => { });
 }
 $("pf").onsubmit = async e => {
   e.preventDefault(); if (!authUser) return; $("pfErr").textContent = "";
   const s = cleanSid($("pfSid").value).toLowerCase(), name = $("pfName").value.trim().slice(0, 20);
   if (!/^[a-z0-9]{1,20}$/.test(s)) { $("pfErr").textContent = "學號只能用英文字母和數字。"; return; }
   if (!name) { $("pfErr").textContent = "請填寫姓名。"; return; }
-  const prof = { sid: s, name, cls: $("pfCls").value.trim().slice(0, 20), seat: $("pfSeat").value.trim().slice(0, 6) };
+  const prof = { sid: s, name, nick: $("pfNick").value.trim().slice(0, 20), cls: $("pfCls").value.trim().slice(0, 20), seat: $("pfSeat").value.trim().slice(0, 6) };
   $("pfBtn").disabled = true;
   try { await claimProfile(prof, authUser); await resolveRole(authUser); } catch (err) { $("pfErr").textContent = claimMsg(err); }
   $("pfBtn").disabled = false;
@@ -290,99 +290,173 @@ $("ef").onsubmit = e => {
   dlg.close(); render(); writeState();
 };
 
-/* ---------- 作品展覽館 ---------- */
+/* ---------- 作品展覽館（公開瀏覽，不需登入） ---------- */
+// 公開資料只用匿名攤位代號 g，學號只存在 gidOf/gmap（不公開）
 const okId = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x);
+let gal = [], myG = null, gOfSid = {}, sidOfG = {}, hallCfg = { guest: true }, hallStarted = false;
+const isMember = () => role === "teacher" || (role === "student" && !!me);
+const gFor = s => s === sid ? myG : gOfSid[s] || null;
+function startHall() {
+  if (hallStarted || !fs) return; hallStarted = true;
+  const fail = () => { $("hallWarn").hidden = false; $("hallWarn").textContent = "展覽館讀取失敗，請重新整理。"; };
+  onSnapshot(doc(fs, "live", "hall"), s => { const x = s.exists() ? s.data() : {}; hallCfg = { guest: x.guest !== false }; if (page === "hall") renderHall(); }, () => { });
+  onSnapshot(collection(fs, "gal"), s => { gal = s.docs.map(d => { const x = d.data() || {}; return { g: d.id, name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), intro: str(x.intro, 400) }; }); if (page === "hall") renderHall(); }, fail);
+  onSnapshot(collection(fs, "gworks"), s => { works = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, g: str(x.g, 64), t: str(x.t, 40), d: str(x.d, 300), thumb: typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? x.thumb : "", at: +x.at || 0 }; }); if (page === "hall") renderHall(); }, fail);
+  onSnapshot(collection(fs, "gcomments"), s => { comments = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, booth: str(x.booth, 64), work: str(x.work, 64), by: str(x.by, 128), name: str(x.name, 20), text: str(x.text, 200), stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || 0, guest: x.guest === true }; }); if (page === "hall") renderBooth(); }, () => { });
+}
+// 學生第一次佈置攤位時，建立匿名攤位代號
+async function ensureG() {
+  if (myG) return myG;
+  const r = await getDoc(doc(fs, "gidOf", sid)); if (r.exists() && okId(r.data().g)) { myG = r.data().g; return myG; }
+  const g = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), b = writeBatch(fs);
+  b.set(doc(fs, "gidOf", sid), { g }); b.set(doc(fs, "gmap", g), { sid });
+  b.set(doc(fs, "gal", g), { name: me.nick || "匿名同學", cls: me.cls || "", seat: "", intro: "" });
+  await b.commit(); myG = g; return g;
+}
+// 舊版資料（以學號為主）自動搬到新格式，由老師登入時執行
+let migrating = false;
+async function migrateHall() {
+  if (migrating || role !== "teacher") return; migrating = true;
+  try {
+    const [ob, ow, oc] = await Promise.all(["booths", "works", "comments"].map(c => getDocs(collection(fs, c)).catch(() => null)));
+    if (!ob || !ow || !oc || (ob.empty && ow.empty && oc.empty)) return;
+    const bInfo = {}; ob.docs.forEach(d => bInfo[d.id] = d.data() || {});
+    const sids = new Set([...ob.docs.map(d => d.id), ...ow.docs.map(d => str(d.data().sid, 20))].filter(x => /^[a-z0-9]{1,20}$/.test(x)));
+    const gm = {}, nickOf = {};
+    try { (await getDocs(collection(fs, "students"))).docs.forEach(d => { const n = str((d.data() || {}).nick, 20); if (n) nickOf[d.id] = n; }); } catch (e) { }
+    for (const s of sids) {
+      const r = await getDoc(doc(fs, "gidOf", s));
+      if (r.exists() && okId(r.data().g)) { gm[s] = r.data().g; continue; }
+      let inf = bInfo[s]; if (!inf || !inf.name) { const st = await getDoc(doc(fs, "students", s)); inf = { ...(st.exists() ? st.data() : {}), ...(inf || {}) }; }
+      const g = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), b = writeBatch(fs);
+      b.set(doc(fs, "gidOf", s), { g }); b.set(doc(fs, "gmap", g), { sid: s });
+      b.set(doc(fs, "gal", g), { name: nickOf[s] || str(inf.nick, 20) || "匿名同學", cls: str(inf.cls, 20), seat: "", intro: str(inf.intro, 400) });
+      await b.commit(); gm[s] = g;
+    }
+    for (const d of ow.docs) {
+      const x = d.data() || {}, g = gm[str(x.sid, 20)]; if (!g) continue;
+      const im = await getDoc(doc(fs, "workImgs", d.id));
+      if (im.exists() && typeof im.data().img === "string") await setDoc(doc(fs, "gimgs", d.id), { g, img: im.data().img });
+      await setDoc(doc(fs, "gworks", d.id), { g, t: str(x.t, 40) || "未命名作品", d: str(x.d, 300), thumb: typeof x.thumb === "string" ? x.thumb : "", at: +x.at || Date.now() });
+      await deleteDoc(doc(fs, "workImgs", d.id)).catch(() => { }); await deleteDoc(doc(fs, "works", d.id));
+    }
+    for (const d of oc.docs) {
+      const x = d.data() || {}, g = gm[str(x.booth, 20)];
+      if (g) await setDoc(doc(fs, "gcomments", d.id), { booth: g, work: str(x.work, 64), by: str(x.by, 128), name: x.name === "老師" ? "老師" : (nickOf[str(x.sid, 20)] || "同學"), text: str(x.text, 200) || "（空白）", stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || Date.now(), guest: false });
+      await deleteDoc(doc(fs, "comments", d.id));
+    }
+    for (const d of ob.docs) await deleteDoc(doc(fs, "booths", d.id)).catch(() => { });
+  } catch (e) { console.warn("展覽館資料搬移未完成", e); } finally { migrating = false; }
+}
+const seatN = s => { const n = parseInt(s, 10); return isNaN(n) ? 999 : n; };
 function halls() {
-  const withWorks = new Set(works.map(w => w.sid));
-  const list = booths.filter(b => withWorks.has(b.sid) || b.sid === sid).map(b => ({ ...b, works: works.filter(w => w.sid === b.sid).sort((x, y) => x.at - y.at) }));
+  const withWorks = new Set(works.map(w => w.g));
+  const list = gal.filter(b => withWorks.has(b.g) || (myG && b.g === myG)).map(b => ({ ...b, works: works.filter(w => w.g === b.g).sort((x, y) => x.at - y.at) }));
   const names = [...new Set(list.map(b => b.cls || "未分班"))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
   const hs = names.map((n, hi) => {
     const L = String.fromCharCode(65 + (hi % 26));
-    const bs = list.filter(b => (b.cls || "未分班") === n).sort((a, b) => a.sid.localeCompare(b.sid)).map((b, i) => ({ ...b, code: `${L}${pad(hi + 1)}-${pad(i + 1)}` }));
+    const bs = list.filter(b => (b.cls || "未分班") === n).sort((a, b) => seatN(a.seat) - seatN(b.seat) || a.name.localeCompare(b.name, "zh-Hant") || a.g.localeCompare(b.g)).map((b, i) => ({ ...b, code: `${L}${pad(hi + 1)}-${pad(i + 1)}` }));
     return { name: n, L, list: bs };
   });
   return { hs, flat: hs.flatMap(h => h.list) };
 }
 function renderHall() {
   const H = halls(); lastHalls = H; if (hallI >= H.hs.length) hallI = 0;
-  if (pendingBooth) { const b = H.flat.find(x => x.code.toLowerCase() === pendingBooth); if (b) { openSid = b.sid; pendingBooth = null; } }
+  if (pendingBooth) { const b = H.flat.find(x => x.code.toLowerCase() === pendingBooth); if (b) { openSid = b.g; pendingBooth = null; } }
   $("hallSel").innerHTML = H.hs.length ? H.hs.map((h, i) => `<option value="${i}"${i === hallI ? " selected" : ""}>${esc(h.L)} 館 · ${esc(h.name)}（${h.list.length} 攤）</option>`).join("") : `<option>尚未開館</option>`;
   $("myBtn").hidden = role !== "student";
-  $("hallWarn").hidden = true;
-  const seen = H.flat.filter(b => visited.has(b.sid)).length;
+  $("hallGuestW").hidden = role !== "teacher"; $("hallGuest").checked = hallCfg.guest;
+  $("hq").placeholder = role === "teacher" ? "搜尋暱稱、姓名或學號" : "搜尋暱稱";
+  const seen = H.flat.filter(b => visited.has(b.g)).length;
   $("visited").textContent = H.flat.length ? `已參觀 ${seen} / ${H.flat.length} 個攤位` : "";
   const q = $("hq").value.trim().toLowerCase(), h = H.hs[hallI];
-  const bs = h ? h.list.filter(b => !q || (b.sid + " " + b.name).toLowerCase().includes(q)) : [];
-  $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${b.sid === sid ? " mine" : ""}" data-b="${esc(b.sid)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.sid) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
+  const bs = h ? h.list.filter(b => !q || (b.name + " " + (role === "teacher" ? (sidOfG[b.g] || "") + " " + (students.find(x => x.sid === sidOfG[b.g])?.name || "") : "")).toLowerCase().includes(q)) : [];
+  $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${myG && b.g === myG ? " mine" : ""}" data-b="${esc(b.g)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.g) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
   $("floor").hidden = !bs.length;
   $("floorNote").textContent = !H.hs.length ? "展覽館還沒有作品。學生登入後按「佈置我的攤位」上傳，第一件作品上傳後就會開館。" : !bs.length ? "找不到符合的攤位。" : "";
   renderBooth(); renderMy();
 }
 async function loadImg(id) {
   if (imgCache.has(id)) return imgCache.get(id);
-  const p = getDoc(doc(fs, "workImgs", id)).then(s => s.exists() ? String(s.data().img || "") : "").catch(() => "");
+  const p = getDoc(doc(fs, "gimgs", id)).then(s => s.exists() ? String(s.data().img || "") : "").catch(() => "");
   imgCache.set(id, p); return p;
 }
+const cmItem = c => `<li><div class="who"><span>${esc(c.name || (c.guest ? "路人" : "同學"))}${c.stars ? ` · <span class="stars">${starTxt(c.stars)}</span>` : ""}</span><span>${esc(dt(c.at))}${(!c.guest && authUser && c.by === authUser.uid) || role === "teacher" ? ` · <button class="lnk" data-del="${esc(c.id)}">刪除</button>` : ""}</span></div>${esc(c.text)}</li>`;
+const starSel = id => `<select data-st="${esc(id)}" aria-label="評分"><option value="0">評分（選填）</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${starTxt(n)}</option>`).join("")}</select>`;
 function renderBooth() {
-  const H = lastHalls, b = openSid && H ? H.flat.find(x => x.sid === openSid) : null; $("booth").hidden = !b; if (!b) return;
+  const H = lastHalls, b = openSid && H ? H.flat.find(x => x.g === openSid) : null; $("booth").hidden = !b; if (!b) return;
   const i = H.flat.indexOf(b); $("bPrev").disabled = i <= 0; $("bNext").disabled = i >= H.flat.length - 1;
-  $("bCode").textContent = "攤位 " + b.code; $("bName").textContent = b.name; $("bCls").textContent = (b.cls || "未分班") + " · 學號 " + b.sid; $("bIntro").textContent = b.intro || "";
-  const open = new Set([...$("bWorks").querySelectorAll("textarea[data-tx]")].filter(t => t.value).map(t => t.dataset.tx));
-  if (open.size) return; // 正在輸入點評時不重畫，避免打字內容消失
+  $("bCode").textContent = "攤位 " + b.code; $("bName").textContent = b.name;
+  $("bCls").textContent = (b.cls || "未分班") + (role === "teacher" && sidOfG[b.g] ? ` · ${students.find(x => x.sid === sidOfG[b.g])?.name || ""}（${sidOfG[b.g]}，只有老師看得到）` : ""); $("bIntro").textContent = b.intro || "";
+  const open = [...$("bWorks").querySelectorAll("textarea[data-tx], input[data-nk]")].some(t => t.value);
+  if (open) return; // 正在輸入點評時不重畫，避免打字內容消失
+  const mem = isMember();
   $("bWorks").innerHTML = b.works.length ? b.works.map(wk => {
-    const cs = comments.filter(c => c.booth === b.sid && c.work === wk.id).sort((x, y) => x.at - y.at), rs = cs.filter(c => c.stars > 0), avg = rs.length ? rs.reduce((s, c) => s + c.stars, 0) / rs.length : 0;
+    const cs = comments.filter(c => c.booth === b.g && c.work === wk.id).sort((x, y) => x.at - y.at), rs = cs.filter(c => c.stars > 0), avg = rs.length ? rs.reduce((s, c) => s + c.stars, 0) / rs.length : 0;
+    const ms = cs.filter(c => !c.guest), gs = cs.filter(c => c.guest);
     return `<div class="work"><div class="im" data-img="${esc(wk.id)}">${wk.thumb ? `<img src="${esc(wk.thumb)}" alt="${esc(wk.t)}">` : ""}</div>
     <div class="row" style="justify-content:space-between"><h4>${esc(wk.t)}</h4>${rs.length ? `<span class="stars">${starTxt(Math.round(avg))} <small style="color:var(--mut)">${avg.toFixed(1)}（${rs.length}）</small></span>` : ""}</div>
     ${wk.d ? `<p style="margin:0">${esc(wk.d)}</p>` : ""}
     ${role === "teacher" ? `<div><button class="lnk" data-rm="${esc(wk.id)}">移除這件作品（教師管理）</button></div>` : ""}
-    <h5 style="margin:6px 0 0;font-size:15px">點評（${cs.length}）</h5>
-    <ul class="cm">${cs.map(c => `<li><div class="who"><span>${esc(c.name || "同學")}${c.stars ? ` · <span class="stars">${starTxt(c.stars)}</span>` : ""}</span><span>${esc(dt(c.at))}${c.by === authUser?.uid || role === "teacher" ? ` · <button class="lnk" data-del="${esc(c.id)}">刪除</button>` : ""}</span></div>${esc(c.text)}</li>`).join("") || `<li style="color:var(--mut)">還沒有點評，當第一個吧！</li>`}</ul>
-    <div class="ctl" style="gap:8px"><select data-st="${esc(wk.id)}" aria-label="評分"><option value="0">評分（選填）</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${starTxt(n)}</option>`).join("")}</select><textarea data-tx="${esc(wk.id)}" maxlength="200" placeholder="具體說說你喜歡哪裡、可以怎麼更好。"></textarea><button class="btn p" data-cw="${esc(wk.id)}">送出點評</button></div>
-    </div>`;
+    <div class="cols2">
+      <div><h5 style="margin:6px 0 0;font-size:15px">同學與老師點評（${ms.length}）</h5>
+      <ul class="cm">${ms.map(cmItem).join("") || `<li style="color:var(--mut)">還沒有點評。</li>`}</ul>
+      ${mem ? `<div class="ctl" style="gap:8px">${starSel(wk.id)}<textarea data-tx="${esc(wk.id)}" maxlength="200" placeholder="具體說說你喜歡哪裡、可以怎麼更好。"></textarea><button class="btn p" data-cw="${esc(wk.id)}">送出點評</button></div>` : `<p class="note" style="margin:6px 0 0">同學請登入後點評。</p>`}</div>
+      <div class="guestc"><h5 style="margin:6px 0 0;font-size:15px">路人點評（${gs.length}）</h5>
+      <ul class="cm">${gs.map(cmItem).join("") || `<li style="color:var(--mut)">還沒有路人點評。</li>`}</ul>
+      ${!mem && hallCfg.guest ? `<div class="ctl" style="gap:8px"><input data-nk="${esc(wk.id)}" maxlength="20" placeholder="暱稱（選填，預設「路人」）">${starSel(wk.id)}<textarea data-tx="${esc(wk.id)}" maxlength="200" placeholder="留下你的感想（最多 200 字，請友善發言）"></textarea><button class="btn p" data-gw="${esc(wk.id)}">送出路人點評</button></div>` : !hallCfg.guest ? `<p class="note" style="margin:6px 0 0">老師目前關閉了路人點評。</p>` : ""}</div>
+    </div></div>`;
   }).join("") : `<p class="note">這個攤位還沒有作品。</p>`;
   for (const box of $("bWorks").querySelectorAll("[data-img]")) loadImg(box.dataset.img).then(src => { if (src && src.startsWith("data:image/")) { const im = box.querySelector("img") || box.appendChild(document.createElement("img")); im.src = src; } });
 }
-function openBooth(s) {
-  openSid = s; visited.add(s); ls.set("ai-visited", [...visited]);
-  const b = lastHalls && lastHalls.flat.find(x => x.sid === s);
-  if (b) { const hi = lastHalls.hs.findIndex(h => h.list.some(x => x.sid === s)); if (hi >= 0) hallI = hi; try { location.hash = "booth-" + b.code.toLowerCase(); } catch (e) { } }
+function openBooth(g) {
+  openSid = g; visited.add(g); ls.set("ai-visited", [...visited]);
+  const b = lastHalls && lastHalls.flat.find(x => x.g === g);
+  if (b) { const hi = lastHalls.hs.findIndex(h => h.list.some(x => x.g === g)); if (hi >= 0) hallI = hi; try { location.hash = "booth-" + b.code.toLowerCase(); } catch (e) { } }
   $("bWorks").innerHTML = ""; renderHall();
   $("booth").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
-function step(d) { const H = lastHalls; if (!H || !openSid) return; const i = H.flat.findIndex(x => x.sid === openSid), n = H.flat[i + d]; if (n) openBooth(n.sid); }
+function step(d) { const H = lastHalls; if (!H || !openSid) return; const i = H.flat.findIndex(x => x.g === openSid), n = H.flat[i + d]; if (n) openBooth(n.g); }
 $("floor").onclick = e => { const b = e.target.closest("[data-b]"); if (b) openBooth(b.dataset.b); };
 $("hallSel").onchange = e => { hallI = +e.target.value || 0; renderHall(); };
 $("hq").oninput = renderHall;
+$("hallGuest").onchange = e => { setDoc(doc(fs, "live", "hall"), { guest: e.target.checked }, { merge: true }).catch(() => { $("hallWarn").hidden = false; $("hallWarn").textContent = "設定沒有儲存，請檢查網路。"; }); };
 $("bPrev").onclick = () => step(-1); $("bNext").onclick = () => step(1);
 $("bClose").onclick = () => { openSid = null; try { location.hash = "hall"; } catch (e) { } renderHall(); $("floor").scrollIntoView({ block: "start" }); };
 document.addEventListener("keydown", e => { if (page !== "hall" || !openSid || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || dlg.open) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
 
 $("bWorks").onclick = async e => {
-  const cw = e.target.closest("[data-cw]"), del = e.target.closest("[data-del]"), rm = e.target.closest("[data-rm]");
-  if (cw) {
-    const id = cw.dataset.cw, box = cw.closest(".work"), tx = box.querySelector("textarea"), st = box.querySelector("select");
+  const cw = e.target.closest("[data-cw]"), gw = e.target.closest("[data-gw]"), del = e.target.closest("[data-del]"), rm = e.target.closest("[data-rm]");
+  const btn = cw || gw;
+  if (btn) {
+    const id = btn.dataset.cw || btn.dataset.gw, box = btn.closest(".ctl"), tx = box.querySelector("textarea"), st = box.querySelector("select"), nk = box.querySelector("input[data-nk]");
     const text = tx.value.trim().slice(0, 200); if (!text) { tx.focus(); return; }
-    cw.disabled = true;
+    $("hallWarn").hidden = true;
+    if (gw) { const last = ls.get("ai-guest-at", 0); if (Date.now() - last < 30000) { $("hallWarn").hidden = false; $("hallWarn").textContent = "留言太快了，請等 30 秒再送出下一則。"; return; } }
+    btn.disabled = true;
     try {
-      await addDoc(collection(fs, "comments"), { booth: openSid, work: id, by: authUser.uid, sid: sid || "", name: role === "teacher" ? "老師" : me?.name || "同學", text, stars: +st.value || 0, at: Date.now() });
-      tx.value = ""; renderBooth();
-    } catch (err) { cw.disabled = false; $("hallWarn").hidden = false; $("hallWarn").textContent = "點評沒有送出，請檢查網路。"; }
+      const base = { booth: openSid, work: id, text, stars: +st.value || 0, at: Date.now() };
+      if (gw) { await addDoc(collection(fs, "gcomments"), { ...base, by: "", name: (nk && nk.value.trim().slice(0, 20)) || "路人", guest: true }); ls.set("ai-guest-at", Date.now()); }
+      else await addDoc(collection(fs, "gcomments"), { ...base, by: authUser.uid, name: role === "teacher" ? "老師" : me?.nick || "同學", guest: false });
+      tx.value = ""; if (nk) nk.value = ""; renderBooth();
+    } catch (err) { btn.disabled = false; $("hallWarn").hidden = false; $("hallWarn").textContent = gw && !hallCfg.guest ? "老師目前關閉了路人點評。" : "點評沒有送出，請檢查網路。"; }
   }
-  if (del) { if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "確定刪除？"; return; } deleteDoc(doc(fs, "comments", del.dataset.del)).catch(() => { }); }
+  if (del) { if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "確定刪除？"; return; } deleteDoc(doc(fs, "gcomments", del.dataset.del)).catch(() => { }); }
   if (rm && role === "teacher") {
     if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "確定移除？此動作無法復原"; return; }
-    const id = rm.dataset.rm; deleteDoc(doc(fs, "works", id)).catch(() => { }); deleteDoc(doc(fs, "workImgs", id)).catch(() => { });
+    const id = rm.dataset.rm; deleteDoc(doc(fs, "gworks", id)).catch(() => { }); deleteDoc(doc(fs, "gimgs", id)).catch(() => { });
   }
 };
 
 /* 我的攤位 */
-const myBooth = () => booths.find(b => b.sid === sid);
-const myWorks = () => works.filter(w => w.sid === sid).sort((a, b) => a.at - b.at);
+const myBooth = () => myG ? gal.find(b => b.g === myG) : null;
+const myWorks = () => myG ? works.filter(w => w.g === myG).sort((a, b) => a.at - b.at) : [];
 function renderMy() {
   $("mybooth").hidden = !showMy || role !== "student"; if ($("mybooth").hidden) return;
   if (document.activeElement !== $("myIntro")) $("myIntro").value = myBooth()?.intro || "";
+  if (document.activeElement !== $("myNick")) $("myNick").value = me?.nick || "";
   const ws = myWorks(), box = $("myWorks"); box.innerHTML = "";
-  if (!ws.length) box.innerHTML = `<p class="note" style="margin:0">還沒有作品，上傳第一件後你的攤位就會出現在展覽館。</p>`;
+  if (!ws.length) box.innerHTML = `<p class="note" style="margin:0">還沒有作品，上傳第一件後你的攤位就會出現在展覽館。展覽館是公開的，訪客只會看到你的姓名、班級、介紹和作品，看不到學號。</p>`;
   ws.forEach(w => {
     const d = document.createElement("div"); d.className = "mywk";
     d.innerHTML = `<img alt=""><div><strong></strong><div class="note" style="margin:0"></div></div><button class="btn" data-mydel="${esc(w.id)}">刪除</button>`;
@@ -393,10 +467,14 @@ function renderMy() {
 }
 $("myBtn").onclick = () => { showMy = true; renderMy(); $("mybooth").scrollIntoView({ block: "start" }); };
 $("myClose").onclick = () => { showMy = false; renderMy(); };
-$("mySaveIntro").onclick = () => {
+$("mySaveIntro").onclick = async () => {
   if (!me) return;
-  setDoc(doc(fs, "booths", sid), { sid, name: me.name, cls: me.cls || "", seat: me.seat || "", intro: $("myIntro").value.trim().slice(0, 400) })
-    .then(() => $("myMsg").textContent = "已儲存介紹").catch(() => $("myMsg").textContent = "儲存失敗，請檢查網路。");
+  const nick = $("myNick").value.trim().slice(0, 20); if (!nick) { $("myMsg").textContent = "請先填寫暱稱。"; $("myNick").focus(); return; }
+  try {
+    if (nick !== me.nick) await setDoc(doc(fs, "students", sid), { nick, updatedAt: Date.now() }, { merge: true });
+    me.nick = nick; const g = await ensureG(); await setDoc(doc(fs, "gal", g), { name: nick, cls: me.cls || "", seat: "", intro: $("myIntro").value.trim().slice(0, 400) }); $("myMsg").textContent = "已儲存";
+  }
+  catch (e) { $("myMsg").textContent = "儲存失敗，請檢查網路。"; }
 };
 async function shrink(file, maxSide, maxBytes) {
   const bmp = await createImageBitmap(file);
@@ -415,14 +493,14 @@ $("upf").onsubmit = async e => {
   e.preventDefault(); const f = $("upFile").files[0]; if (!f || !me) return;
   if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { $("myMsg").textContent = "只接受 PNG、JPG 或 WebP 圖片。"; return; }
   if (myWorks().length >= 8) return;
+  if (!me.nick) { $("myMsg").textContent = "請先在上方填寫展覽館暱稱並儲存，再上傳作品。"; $("myNick").focus(); return; }
   $("upBtn").disabled = true; $("myMsg").textContent = "壓縮並上傳中…";
   try {
     const img = await shrink(f, 1600, 900000), thumb = await shrink(f, 360, 60000);
     if (!img || !thumb) throw new Error("too_big");
-    const id = newId();
-    await setDoc(doc(fs, "workImgs", id), { sid, img });
-    await setDoc(doc(fs, "works", id), { sid, t: $("upT").value.trim().slice(0, 40) || "未命名作品", d: $("upD").value.trim().slice(0, 300), thumb, at: Date.now() });
-    if (!myBooth()) await setDoc(doc(fs, "booths", sid), { sid, name: me.name, cls: me.cls || "", seat: me.seat || "", intro: "" });
+    const g = await ensureG(), id = newId();
+    await setDoc(doc(fs, "gimgs", id), { g, img });
+    await setDoc(doc(fs, "gworks", id), { g, t: $("upT").value.trim().slice(0, 40) || "未命名作品", d: $("upD").value.trim().slice(0, 300), thumb, at: Date.now() });
     $("upf").reset(); $("myMsg").textContent = "上傳完成！";
   } catch (err) { $("myMsg").textContent = err.message === "too_big" ? "圖片太大，壓縮後仍超過限制，請換一張。" : "上傳失敗，請檢查網路後再試。"; }
   $("upBtn").disabled = false; renderMy();
@@ -430,7 +508,7 @@ $("upf").onsubmit = async e => {
 $("myWorks").onclick = e => {
   const b = e.target.closest("[data-mydel]"); if (!b) return;
   if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定刪除？"; return; }
-  const id = b.dataset.mydel; deleteDoc(doc(fs, "works", id)).catch(() => { }); deleteDoc(doc(fs, "workImgs", id)).catch(() => { });
+  const id = b.dataset.mydel; deleteDoc(doc(fs, "gworks", id)).catch(() => { }); deleteDoc(doc(fs, "gimgs", id)).catch(() => { });
 };
 
 /* ---------- 作業規劃（學習歷程） ---------- */
@@ -491,7 +569,7 @@ function fieldInput(q, v, ro) {
     case "checks": { const a = Array.isArray(v) ? v : []; return `<div class="tg">${q.opts.map(o => `<label class="${a.includes(o) ? "on" : ""}"><input type="checkbox" data-chk="${id}" value="${esc(o)}"${a.includes(o) ? " checked" : ""}${dis}>${esc(o)}</label>`).join("") || `<span class="note">老師尚未設定選項</span>`}</div>`; }
     case "steps": { const a = Array.isArray(v) && v.length ? v : (ro ? [] : [{ t: "", m: "" }]); const tot = a.reduce((s, r) => s + (+r.m || 0), 0);
       return `<div class="scroll"><table class="steps"><thead><tr><th>步驟</th><th style="width:100px">預計分鐘</th>${ro ? "" : "<th style='width:50px'></th>"}</tr></thead><tbody>${a.map((r, i) => `<tr><td><input data-st="${id}|${i}|t" value="${esc(r.t || "")}" maxlength="80"${dis}></td><td><input data-st="${id}|${i}|m" value="${esc(r.m || "")}" inputmode="numeric" maxlength="4"${dis}></td>${ro ? "" : `<td><button class="x lnk" data-sx="${id}|${i}" type="button" aria-label="刪除步驟">✕</button></td>`}</tr>`).join("")}</tbody></table></div>${ro ? "" : `<div><button class="btn" data-sadd="${id}" type="button">＋ 新增步驟</button> <span class="note">合計 ${tot} 分鐘</span></div>`}`; }
-    case "work": { const my = works.filter(w => w.sid === (ro ? pvSel?.sid : sid)); const w = my.find(x => x.id === v);
+    case "work": { const gg = gFor(ro ? pvSel?.sid : sid), my = gg ? works.filter(w => w.g === gg) : []; const w = my.find(x => x.id === v);
       return ro ? (w ? `<div class="row"><img src="${esc(w.thumb)}" alt="" style="width:120px;border-radius:6px"><span>${esc(w.t)}</span></div>` : `<span class="note">未選擇</span>`)
         : `<select data-f="${id}"><option value="">（還沒選）</option>${my.map(x => `<option value="${esc(x.id)}"${x.id === v ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>${my.length ? "" : `<div class="note">你的展覽館攤位還沒有作品，先到「作品展覽館」上傳。</div>`}`; }
   }
@@ -747,7 +825,8 @@ function route() {
   else if (h.startsWith("booth-")) { page = "hall"; pendingBooth = h.slice(6); }
   else if (h === "plan") { page = "plan"; }
   else if (h.startsWith("plan-")) { page = "plan"; if (pSel !== h.slice(5)) { flushPlan(); pSel = h.slice(5); pDraft = null; } }
-  else page = "class";
+  else if (h === "class" || h === "teacher") page = "class";
+  else page = "hall";
   render();
 }
 window.addEventListener("hashchange", route);
@@ -771,7 +850,7 @@ function subscribe() {
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "students", sid), s => {
     if (!s.exists()) { me = null; render(); return; }
     const d = s.data(), first = !me;
-    me = { sid: str(d.sid, 20), name: str(d.name, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
+    me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (first) { render(); logEnter(); beat(true); } else renderMine();
   }));
   const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };
@@ -784,13 +863,12 @@ function subscribe() {
     unsubs.push(onSnapshot(collection(fs, "students"), s => { students = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
-  unsubs.push(onSnapshot(collection(fs, "booths"), s => { booths = s.docs.map(d => { const x = d.data() || {}; return { sid: d.id, name: str(x.name, 20), cls: str(x.cls, 20), intro: str(x.intro, 400) }; }); if (page === "hall") renderHall(); }));
-  unsubs.push(onSnapshot(collection(fs, "works"), s => { works = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, sid: str(x.sid, 20), t: str(x.t, 40), d: str(x.d, 300), thumb: typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? x.thumb : "", at: +x.at || 0 }; }); if (page === "hall") renderHall(); }));
-  unsubs.push(onSnapshot(collection(fs, "comments"), s => { comments = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, booth: str(x.booth, 20), work: str(x.work, 64), by: str(x.by, 128), name: str(x.name, 20), text: str(x.text, 200), stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || 0 }; }); if (page === "hall") renderBooth(); }));
+  if (role === "student") unsubs.push(onSnapshot(doc(fs, "gidOf", sid), s => { myG = s.exists() && okId(s.data().g) ? s.data().g : null; if (page === "hall") renderHall(); }, () => { }));
+  if (role === "teacher") { unsubs.push(onSnapshot(collection(fs, "gmap"), s => { gOfSid = {}; sidOfG = {}; s.docs.forEach(d => { const x = str(d.data().sid, 20); gOfSid[x] = d.id; sidOfG[d.id] = x; }); if (page === "hall") renderHall(); }, () => { })); migrateHall(); }
 }
 
 async function resolveRole(u) {
-  authUser = u; me = null; students = []; presence = [];
+  authUser = u; me = null; students = []; presence = []; myG = null; gOfSid = {}; sidOfG = {};
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
   const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = [];
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
@@ -810,6 +888,7 @@ async function resolveRole(u) {
 }
 
 route();
+startHall();
 if (auth) {
   setConn(false, "連線中…");
   onAuthStateChanged(auth, u => { if (!registering) resolveRole(u); });

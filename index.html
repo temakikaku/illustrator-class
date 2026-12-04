@@ -93,6 +93,9 @@ details summary{cursor:pointer;color:var(--sel)}
 .booth .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .booth .vs{font-size:12px;color:#1aa35a}
 .booth.mine .lb{border-top-color:var(--acc)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.cols2{grid-template-columns:1fr}}
+.guestc{border-left:3px dashed var(--line);padding-left:14px}@media(max-width:700px){.guestc{border-left:0;padding-left:0;border-top:3px dashed var(--line);padding-top:8px}}
+#hallGuestW[hidden]{display:none!important}
 .works{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
 .work{flex:0 0 min(560px,88%);scroll-snap-align:start;background:var(--bg);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
 .work .im{background:var(--board);border-radius:8px;display:grid;place-items:center;min-height:200px;overflow:hidden}
@@ -181,8 +184,8 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 <header class="top">
   <div class="brand"><span class="logo">Ai</span><span>Illustrator 課堂互動平台</span></div>
   <nav class="tabs">
-    <button id="tabC" aria-pressed="true">課堂</button>
-    <button id="tabH" aria-pressed="false">作品展覽館</button>
+    <button id="tabH" aria-pressed="true">作品展覽館</button>
+    <button id="tabC" aria-pressed="false">課堂</button>
     <button id="tabP" aria-pressed="false" hidden>作業規劃</button>
     <span class="who" id="who"></span>
     <button id="logout" hidden>登出</button>
@@ -209,6 +212,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <form id="regF" class="ctl" hidden>
       <label>學號<input id="upSid" autocomplete="username" required maxlength="20" pattern="[A-Za-z0-9]+" title="只能用英文字母和數字"></label>
       <label>姓名<input id="upName" required maxlength="20"></label>
+      <label>暱稱（展覽館用）<input id="upNick" required maxlength="20" placeholder="例如：島島設計師"><small class="note" style="display:block;margin:2px 0 0">公開的作品展覽館只會顯示暱稱，不會顯示姓名和學號。</small></label>
       <label>班級<input id="upCls" maxlength="20" placeholder="例如：數位系一甲"></label>
       <label>座號<input id="upSeat" maxlength="6" inputmode="numeric"></label>
       <label>設定密碼（至少 6 個字）<input id="upPw" type="password" autocomplete="new-password" required minlength="6"></label>
@@ -225,6 +229,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <form id="pf" class="ctl">
       <label>學號<input id="pfSid" required maxlength="20" autocomplete="off"></label>
       <label>姓名<input id="pfName" required maxlength="20" autocomplete="off"></label>
+      <label>暱稱（展覽館用）<input id="pfNick" required maxlength="20" autocomplete="off" placeholder="例如：島島設計師"><small class="note" style="display:block;margin:2px 0 0">公開的作品展覽館只會顯示暱稱，不會顯示姓名和學號。</small></label>
       <label>班級<input id="pfCls" maxlength="20" placeholder="例如：數位系一甲" autocomplete="off"></label>
       <label>座號<input id="pfSeat" maxlength="6" inputmode="numeric" autocomplete="off"></label>
       <button class="btn p" type="submit" id="pfBtn">完成，進入課堂</button>
@@ -371,7 +376,8 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <div class="row" style="justify-content:space-between;margin:4px 0 16px">
       <div class="row">
         <label style="display:flex;align-items:center;gap:8px">展館<select id="hallSel" style="width:auto"></select></label>
-        <input id="hq" placeholder="搜尋學號或姓名" style="width:200px">
+        <input id="hq" placeholder="搜尋暱稱" style="width:200px">
+        <label id="hallGuestW" hidden style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="hallGuest" style="width:auto;min-height:0">開放路人點評</label>
       </div>
       <div class="row"><span id="visited" class="note" style="margin:0"></span><button class="btn a" id="myBtn" hidden>佈置我的攤位</button></div>
     </div>
@@ -391,8 +397,9 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 
     <section class="art ctl" id="mybooth" hidden style="margin-top:22px">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">佈置我的攤位</h2><button class="btn" id="myClose">完成</button></div>
+      <label>展覽館暱稱<input id="myNick" maxlength="20" placeholder="例如：島島設計師"><small class="note" style="display:block;margin:2px 0 0">公開的作品展覽館只會顯示暱稱，不會顯示姓名和學號。</small></label>
       <label>攤位介紹<textarea id="myIntro" maxlength="400" placeholder="介紹你自己和這次的創作理念。"></textarea></label>
-      <div class="row"><button class="btn" id="mySaveIntro">儲存介紹</button><span class="note" id="myMsg" style="margin:0"></span></div>
+      <div class="row"><button class="btn" id="mySaveIntro">儲存暱稱與介紹</button><span class="note" id="myMsg" style="margin:0"></span></div>
       <h3 style="margin:8px 0 0">上傳作品</h3>
       <form id="upf" class="ctl">
         <label>作品圖片（PNG、JPG、WebP；會自動壓縮）<input id="upFile" type="file" accept="image/png,image/jpeg,image/webp" required></label>
