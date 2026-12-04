@@ -109,6 +109,71 @@ details summary{cursor:pointer;color:var(--sel)}
 .seg{display:flex;gap:6px;margin-bottom:14px}.seg button{flex:1}
 .err{color:var(--warn);font-size:14px;min-height:20px}
 .warn{background:light-dark(#fff4d6,#3a3220);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:12px}
+.pv{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
+.pv button{min-height:40px}
+.pv button[aria-pressed=true]{background:var(--ink);color:var(--board);border-color:var(--ink)}
+.pl{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+@media(min-width:960px){.pl{grid-template-columns:280px minmax(0,1fr)}}
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:0;position:relative}
+.tl::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;width:2px;background:var(--line)}
+.tl li{position:relative;padding:10px 10px 10px 40px;border-radius:8px;cursor:pointer}
+.tl li:hover{background:var(--bg)}
+.tl li.on{background:var(--bg);outline:2px solid var(--sel)}
+.tl .pt{position:absolute;left:6px;top:14px;width:16px;height:16px;border:2px solid var(--sel);background:var(--board)}
+.tl .ok .pt,.tl li.ok .pt{background:var(--ai)}
+.tl li.lock{opacity:.5;cursor:default}
+.tl .no{font-size:12px;color:var(--mut)}
+.tl .tt{font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.chip.s{background:#1a7f4a;color:#fff}.chip.d{background:light-dark(#f1dcc4,#5a3214);color:var(--ink)}.chip.f{background:var(--ai);color:var(--aidk)}
+.brief{background:var(--bg);border-radius:10px;padding:14px 16px}
+.prev{border-left:4px solid var(--acc);background:light-dark(#fdf0f6,#3a2230);border-radius:8px;padding:12px 14px}
+.prev h4{margin:0 0 6px;font-size:15px}
+.q{display:grid;gap:6px;padding:14px 0;border-bottom:1px solid var(--line)}
+.q>b{font-size:16px}.q>small{color:var(--mut);font-size:13px}
+.sk{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:700px){.sk{grid-template-columns:minmax(0,1fr) 220px}}
+.sketch{background:var(--board);border:1px dashed var(--line);border-radius:8px;aspect-ratio:3/4;display:grid;place-items:center;overflow:hidden}
+.sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sw i{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);display:block}
+.tg{display:flex;flex-wrap:wrap;gap:6px}
+.tg label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 12px;color:var(--ink);font-size:14px;cursor:pointer;min-height:36px}
+.tg input{width:auto;min-height:0}
+.tg label.on{background:var(--ai);border-color:var(--ai);color:var(--aidk)}
+.steps td input{min-height:36px;padding:6px 8px}
+.bar{position:sticky;bottom:0;background:var(--board);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:10px}
+.fb{background:light-dark(#eaf3ff,#1c2a3d);border-radius:10px;padding:12px 14px}
+.mx td,.mx th{text-align:center;white-space:nowrap}.mx td:first-child,.mx th:first-child{text-align:left}
+.mx button{all:unset;cursor:pointer}
+.mx button:focus-visible{outline:3px solid var(--acc)}
+.side{display:grid;gap:12px}
+h3.sec{margin:22px 0 0;font-size:20px;display:flex;align-items:center;gap:8px}
+.fl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fl li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border-radius:8px;padding:10px}
+.fl .mv{display:grid;gap:2px}.fl .mv button{all:unset;cursor:pointer;width:28px;height:20px;text-align:center;color:var(--mut);border-radius:4px}.fl .mv button:hover{background:var(--line)}
+.fl .ty{font-size:12px;color:var(--mut)}
+.fl li.drag{outline:2px solid var(--sel)}
+.lessonpick{display:flex;gap:6px;flex-wrap:wrap}
+.lessonpick button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
+.ed{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){.ed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ed .full{grid-column:1/-1}
+.stp{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.stp>.nb{width:32px;height:32px;border-radius:50%;background:var(--ai);color:var(--aidk);display:grid;place-items:center;font-weight:700}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:20px;text-align:center;color:var(--mut)}
+.mp td select{min-height:36px;padding:4px 8px}
+.okc{color:#1aa35a;font-weight:700}.bad{color:var(--acc);font-weight:700}
+h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
+
+.ptabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
+.ptabs button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
+.ro{white-space:pre-wrap;margin:4px 0 0}
+.imgp{max-width:100%;max-height:360px;border-radius:8px;display:block;margin-top:6px;background:var(--bg)}
+.sw .x{all:unset;cursor:pointer;font-size:12px;color:var(--mut);margin-inline-start:-4px}
+.saveSt{font-size:13px;color:var(--mut)}
+.req{color:var(--warn)}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:12pt}#printArea h2{page-break-before:always}#printArea h2:first-of-type{page-break-before:auto}}
 </style>
 
 </head>
@@ -118,6 +183,7 @@ details summary{cursor:pointer;color:var(--sel)}
   <nav class="tabs">
     <button id="tabC" aria-pressed="true">課堂</button>
     <button id="tabH" aria-pressed="false">作品展覽館</button>
+    <button id="tabP" aria-pressed="false" hidden>作業規劃</button>
     <span class="who" id="who"></span>
     <button id="logout" hidden>登出</button>
   </nav>
@@ -220,6 +286,77 @@ details summary{cursor:pointer;color:var(--sel)}
     </section>
   </div>
 
+  <!-- 作業規劃 -->
+  <section id="plan" hidden>
+    <!-- 學生 -->
+    <div id="pStu" hidden>
+      <div class="pl">
+        <aside class="art">
+          <h2>課次</h2>
+          <ul class="tl" id="pTl"></ul>
+          <button class="btn" id="pPrint" style="width:100%;margin-top:14px">列印整學期學習歷程</button>
+        </aside>
+        <article class="art" id="pEd"></article>
+      </div>
+    </div>
+    <!-- 老師 -->
+    <div id="pTea" hidden>
+      <div class="ptabs" role="group" aria-label="作業規劃管理">
+        <button class="btn" id="ptProg" aria-pressed="true">全班進度與回饋</button>
+        <button class="btn" id="ptLes" aria-pressed="false">課次與題目</button>
+        <button class="btn" id="ptAdm" aria-pressed="false">管理員</button>
+      </div>
+      <div id="pvProg">
+        <div class="grid t" style="align-items:start">
+          <div class="art">
+            <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">全班進度</h2><div class="row"><input id="pq" placeholder="搜尋學號、姓名或班級" style="width:190px"><button class="btn" id="pCsv">複製成 CSV</button></div></div>
+            <div class="scroll"><table class="mx"><thead><tr id="mxh"></tr></thead><tbody id="mxb"></tbody></table></div>
+            <p class="note">點格子查看該生的規劃並回饋。<span class="chip f">已回饋</span> <span class="chip s">已提交</span> <span class="chip d">草稿</span> <span class="chip">未開始</span>。「複製成 CSV」會複製目前選取課次的全班回答。</p>
+          </div>
+          <aside class="art side" id="pView"><p class="note">點左邊表格中的格子，就會在這裡顯示學生的規劃。</p></aside>
+        </div>
+      </div>
+      <div id="pvLes" hidden>
+        <div class="grid t" style="align-items:start">
+          <div class="side">
+            <div class="art">
+              <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">課次與作業設定</h2><button class="btn p" id="lAdd">新增課次</button></div>
+              <ul class="acts" id="lList"></ul>
+            </div>
+            <div class="art" id="qBox">
+              <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0" id="qT">題目</h2>
+                <div class="row"><button class="btn" id="qCopy">從上一堂複製題目</button><button class="btn" id="qTpl">套用預設題目</button><button class="btn p" id="qAdd">新增題目</button></div></div>
+              <h3 style="margin:6px 0 8px;font-size:16px">課前規劃</h3><ul class="fl" id="qA"></ul>
+              <h3 style="margin:16px 0 8px;font-size:16px">課後反思</h3><ul class="fl" id="qB"></ul>
+              <p class="note">刪除題目後，學生已填的答案仍會保留在資料庫裡，只是不再出現在規劃頁。</p>
+            </div>
+          </div>
+          <aside class="art" id="edBox"><p class="note">在左邊選擇課次的「編輯」，或題目的「編輯」，就會在這裡修改。</p></aside>
+        </div>
+      </div>
+      <div id="pvAdm" hidden>
+        <div class="grid t" style="align-items:start">
+          <div class="art">
+            <h2>目前的管理員</h2>
+            <div class="scroll"><table class="stack"><thead><tr><th>名稱</th><th>Google 帳號</th><th>權限</th><th></th></tr></thead><tbody id="admB"></tbody></table></div>
+            <p class="note">寫在 firebase-config.js 的老師帳號是固定的主要管理員，不能在這裡移除。</p>
+          </div>
+          <aside class="art" id="admAdd">
+            <h2>新增管理員</h2>
+            <form class="ctl" id="admF">
+              <label>顯示名稱<input id="admN" maxlength="20" placeholder="例如：林助教"></label>
+              <label>Google 帳號（Gmail）<input id="admE" type="email" required placeholder="name@gmail.com"></label>
+              <label>權限<select id="admR"><option value="teacher">老師：管理課堂、課次、題目與回饋</option><option value="ta">助教：查看進度與回饋，不能改課次和題目</option><option value="owner">主要管理員：全部權限，可管理其他管理員</option></select></label>
+              <button class="btn p" type="submit">加入</button>
+              <div class="err" id="admErr"></div>
+            </form>
+            <p class="note">加入後，對方用這個 Google 帳號登入網站就會看到老師畫面。</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="records" class="art" style="margin-top:22px" hidden>
     <div class="row" style="justify-content:space-between;margin-bottom:12px">
       <h2 style="margin:0">全班學習歷程</h2>
@@ -283,7 +420,8 @@ details summary{cursor:pointer;color:var(--sel)}
   <form id="ef" class="ctl" method="dialog">
     <h2 id="dlgT">編輯活動</h2>
     <label>活動名稱<input id="eT" required maxlength="40"></label>
-    <label>類型<select id="eK"><option>講解</option><option>Wordwall</option><option>表單</option><option>實作</option></select></label>
+    <label>類型<select id="eK"><option>講解</option><option>Wordwall</option><option>表單</option><option>實作</option><option>規劃表</option></select></label>
+    <label id="eLwrap" hidden>要開啟哪一堂的規劃表<select id="eL"></select></label>
     <label>說明<textarea id="eD" maxlength="300"></textarea></label>
     <label>連結（Wordwall 或 Google 表單，https 開頭）<input id="eU" type="url" placeholder="https://wordwall.net/..."></label>
     <label>時間（分鐘）<input id="eM" type="number" min="1" max="120"></label>
@@ -294,5 +432,6 @@ details summary{cursor:pointer;color:var(--sel)}
   </form>
 </dialog>
 <script type="module" src="app.js"></script>
+<div id="printArea"></div>
 </body>
 </html>
