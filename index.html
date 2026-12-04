@@ -96,6 +96,40 @@ details summary{cursor:pointer;color:var(--sel)}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.cols2{grid-template-columns:1fr}}
 .guestc{border-left:3px dashed var(--line);padding-left:14px}@media(max-width:700px){.guestc{border-left:0;padding-left:0;border-top:3px dashed var(--line);padding-top:8px}}
 #hallGuestW[hidden]{display:none!important}
+/* 漫步逛展 */
+.walk{display:grid;gap:14px}
+.avpick{display:flex;flex-wrap:wrap;gap:6px}
+.avb{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 10px 2px 6px;border-radius:99px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.avb[aria-pressed=true]{border-color:var(--ai);box-shadow:0 0 0 2px var(--ai);font-weight:700}
+.wstage{position:relative;overflow:hidden;border-radius:12px;border:2px solid var(--line);background:light-dark(#efe4d8,#24100a)}
+.wfloor{position:absolute;left:0;top:0;transform-origin:0 0;cursor:pointer;touch-action:manipulation;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px}
+.wb{all:unset;position:absolute;display:grid;grid-template-rows:1fr auto;background:var(--board);border:2px solid var(--line);border-bottom:8px solid var(--aidk);border-radius:8px 8px 4px 4px;overflow:hidden;cursor:pointer;box-shadow:0 10px 0 #0002;transition:transform .15s,border-color .15s}
+.wb .wc{display:grid;place-items:center;overflow:hidden;color:var(--mut);font-size:13px;background:var(--bg)}
+.wb .wc img{width:100%;height:100%;object-fit:cover}
+.wb .wl{font-size:12px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.wb .wl b{color:var(--sel)}
+.wb.mine{border-bottom-color:var(--ai)}
+.wb.near,.wb:focus-visible{border-color:var(--ai);transform:translateY(-4px);box-shadow:0 0 0 4px #ff9a0055,0 12px 0 #0002}
+.wdoor{position:absolute;width:100px;height:22px;background:var(--ai);color:var(--aidk);font-size:12px;font-weight:700;text-align:center;border-radius:6px 6px 0 0}
+.wp{position:absolute;width:40px;height:56px;pointer-events:none}
+.wp svg{display:block;overflow:visible}
+.wp.flip svg{transform:scaleX(-1)}
+.wp i{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;background:var(--aidk);color:var(--ai);padding:0 6px;border-radius:99px}
+.wp .l1,.wp .l2{transform-box:fill-box;transform-origin:50% 0}
+.wp.walking .l1{animation:wl .36s ease-in-out infinite alternate}
+.wp.walking .l2{animation:wl .36s ease-in-out infinite alternate-reverse}
+.wp.walking svg{animation:wbob .18s ease-in-out infinite alternate}
+@keyframes wl{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}
+@keyframes wbob{to{translate:0 -2px}}
+.wp.flip.walking svg{animation:none}
+.wcard{padding:16px 20px}
+.wcw{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.wcw figure{margin:0;flex:0 0 auto;width:min(220px,60vw)}
+.wcw img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--bg)}
+.wcw figcaption{font-size:14px;font-weight:700}.wcw small{font-weight:400;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){.wp.walking .l1,.wp.walking .l2,.wp.walking svg{animation:none}.wb{transition:none}}
+
 .works{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
 .work{flex:0 0 min(560px,88%);scroll-snap-align:start;background:var(--bg);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
 .work .im{background:var(--board);border-radius:8px;display:grid;place-items:center;min-height:200px;overflow:hidden}
@@ -170,6 +204,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 
 .ptabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
 .ptabs button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
+.seg button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
 .ro{white-space:pre-wrap;margin:4px 0 0}
 .imgp{max-width:100%;max-height:360px;border-radius:8px;display:block;margin-top:6px;background:var(--bg)}
 .sw .x{all:unset;cursor:pointer;font-size:12px;color:var(--mut);margin-inline-start:-4px}
@@ -382,6 +417,12 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
       <div class="row"><span id="visited" class="note" style="margin:0"></span><button class="btn a" id="myBtn" hidden>佈置我的攤位</button></div>
     </div>
     <div class="warn" id="hallWarn" hidden></div>
+    <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">方向鍵或 WASD 移動小人，走到攤位前就會看到作品；手機或滑鼠點地板就會走過去。</span></div>
+    <div id="walk" class="walk" hidden>
+      <div class="row" style="gap:8px"><span class="note" style="margin:0">選擇你的角色</span><div id="avPick" class="avpick"></div></div>
+      <div id="wStage" class="wstage"><div id="wFloor" class="wfloor"></div></div>
+      <div id="wCard" class="wcard art" hidden aria-live="polite"></div>
+    </div>
     <div class="floor" id="floor"></div>
     <p class="note" id="floorNote"></p>
 
