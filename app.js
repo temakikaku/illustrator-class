@@ -468,7 +468,7 @@ function renderBooth() {
   $("bWorks").innerHTML = b.works.length ? b.works.map(wk => {
     const cs = comments.filter(c => c.booth === b.g && c.work === wk.id).sort((x, y) => x.at - y.at), rs = cs.filter(c => c.stars > 0), avg = rs.length ? rs.reduce((s, c) => s + c.stars, 0) / rs.length : 0;
     const ms = cs.filter(c => !c.guest), gs = cs.filter(c => c.guest);
-    return `<div class="work"><div class="im" data-img="${esc(wk.id)}">${wk.thumb ? `<img src="${esc(wk.thumb)}" alt="${esc(wk.t)}">` : ""}</div>
+    return `<div class="work"><div class="im" data-img="${esc(wk.id)}" role="button" tabindex="0" aria-label="放大 ${esc(wk.t)}" title="點一下放大">${wk.thumb ? `<img src="${esc(wk.thumb)}" alt="${esc(wk.t)}">` : ""}</div>
     <div class="row" style="justify-content:space-between"><h4>${esc(wk.t)} <span class="tchip">${yOf(wk.at)}</span></h4>${rs.length ? `<span class="stars">${starTxt(Math.round(avg))} <small style="color:var(--mut)">${avg.toFixed(1)}（${rs.length}）</small></span>` : ""}</div>
     ${wk.d ? `<p style="margin:0">${esc(wk.d)}</p>` : ""}
     ${role === "teacher" ? `<div><button class="lnk" data-rm="${esc(wk.id)}">移除這件作品（教師管理）</button></div>` : ""}
@@ -498,9 +498,10 @@ $("hq").oninput = renderHall;
 $("hallGuest").onchange = e => { setDoc(doc(fs, "live", "hall"), { guest: e.target.checked }, { merge: true }).catch(() => { $("hallWarn").hidden = false; $("hallWarn").textContent = "設定沒有儲存，請檢查網路。"; }); };
 $("bPrev").onclick = () => step(-1); $("bNext").onclick = () => step(1);
 $("bClose").onclick = () => { openSid = null; try { location.hash = "hall"; } catch (e) { } renderHall(); $(wMode ? "walk" : "floor").scrollIntoView({ block: "start" }); };
-document.addEventListener("keydown", e => { if (page !== "hall" || !openSid || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || dlg.open) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
+document.addEventListener("keydown", e => { if (!$("lb").hidden) return; if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".im[data-img]")) { e.preventDefault(); openLb(e.target.dataset.img); return; } if (page !== "hall" || !openSid || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || dlg.open) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
 
 $("bWorks").onclick = async e => {
+  const im = e.target.closest("[data-img]"); if (im) { openLb(im.dataset.img); return; }
   const cw = e.target.closest("[data-cw]"), gw = e.target.closest("[data-gw]"), del = e.target.closest("[data-del]"), rm = e.target.closest("[data-rm]");
   const btn = cw || gw;
   if (btn) {
@@ -670,12 +671,12 @@ function wShow(i, open) {
   card.hidden = false;
   card.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="kind">攤位 ${esc(b.code)}</span> <strong style="font-size:18px">${esc(b.name)}</strong> <span class="note" style="margin:0">${esc(b.cls || "")}</span></div><button class="btn p" data-wopen="${esc(b.k)}">看大圖與點評</button></div>
     ${b.intro ? `<p style="margin:6px 0">${esc(b.intro)}</p>` : ""}
-    <div class="wcw">${ws.map(w => `<figure><img src="${esc(w.thumb)}" alt="${esc(w.t)}"><figcaption>${esc(w.t)} <span class="tchip">${yOf(w.at)}</span><small> · ${cs(w)} 則點評</small></figcaption></figure>`).join("") || `<p class="note">這個攤位還沒有作品。</p>`}</div>`;
+    <div class="wcw">${ws.map(w => `<figure><button type="button" class="zbtn" data-zoom="${esc(w.id)}" aria-label="放大 ${esc(w.t)}"><img src="${esc(w.thumb)}" alt="${esc(w.t)}"></button><figcaption>${esc(w.t)} <span class="tchip">${yOf(w.at)}</span><small> · ${cs(w)} 則點評</small></figcaption></figure>`).join("") || `<p class="note">這個攤位還沒有作品。</p>`}</div>`;
   if (!visited.has(b.g)) { visited.add(b.g); ls.set("ai-visited", [...visited]); }
   wCtl();
   if (open) openBooth(b.k);
 }
-$("wCard").onclick = e => { const b = e.target.closest("[data-wopen]"); if (b) openBooth(b.dataset.wopen); };
+$("wCard").onclick = e => { const z = e.target.closest("[data-zoom]"); if (z) { openLb(z.dataset.zoom); return; } const b = e.target.closest("[data-wopen]"); if (b) openBooth(b.dataset.wopen); };
 $("wFloor").onclick = e => {
   if (!WG) return; const wb = e.target.closest("[data-wb]");
   if (wb) { const i = +wb.dataset.wb; if (i === wNear) { wShow(i, true); return; } W.me.path = wRoute(W.me, front(WG.rects[i])); wOpenAfter = null; wStart(); return; }
@@ -683,7 +684,7 @@ $("wFloor").onclick = e => {
   if (blocked(x, y)) return; W.me.path = wRoute(W.me, { x, y }); wOpenAfter = null; wStart();
 };
 const WKEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, a: 1, d: 1, w: 1, s: 1, A: 1, D: 1, W: 1, S: 1 };
-const walkKeysOn = e => page === "hall" && wMode && !openSid && !$("walk").hidden && !dlg.open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+const walkKeysOn = e => $("lb").hidden && page === "hall" && wMode && !openSid && !$("walk").hidden && !dlg.open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
 document.addEventListener("keydown", e => {
   if (!walkKeysOn(e)) return;
   if (WKEYS[e.key]) { e.preventDefault(); WK.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); wStart(); }
@@ -698,6 +699,36 @@ $("avPick").onclick = e => { const b = e.target.closest("[data-av]"); if (!b) re
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
 $("modeWalk").onclick = () => setWalkMode(true); $("modeList").onclick = () => setWalkMode(false);
+
+/* 作品大圖（燈箱）：點作品圖放大，可縮放、拖曳，手機可雙指縮放 */
+let lbZ = 1, lbPinch = null;
+function lbApply() { const im = $("lbI"); im.style.width = lbZ > 1 ? lbZ * 100 + "%" : ""; im.style.maxWidth = lbZ > 1 ? "none" : ""; im.style.maxHeight = lbZ > 1 ? "none" : ""; $("lbS").classList.toggle("z", lbZ > 1); $("lbP").textContent = Math.round(lbZ * 100) + "%"; }
+function lbZoom(z, cx, cy) {
+  const sc = $("lbS"), old = lbZ; lbZ = Math.max(1, Math.min(5, z)); if (lbZ === old) return;
+  const r = sc.getBoundingClientRect(), px = (cx ?? r.width / 2), py = (cy ?? r.height / 2);
+  const fx = (sc.scrollLeft + px) / (sc.scrollWidth || 1), fy = (sc.scrollTop + py) / (sc.scrollHeight || 1);
+  lbApply(); sc.scrollLeft = fx * sc.scrollWidth - px; sc.scrollTop = fy * sc.scrollHeight - py;
+}
+function openLb(id) {
+  const w = works.find(x => x.id === id); if (!w) return;
+  lbZ = 1; $("lbI").src = w.thumb; $("lbI").alt = w.t; $("lbT").textContent = w.t; lbApply(); $("lb").hidden = false; document.body.style.overflow = "hidden"; $("lbX").focus();
+  loadImg(id).then(src => { if (!$("lb").hidden && src && src.startsWith("data:image/")) $("lbI").src = src; });
+}
+function closeLb() { $("lb").hidden = true; document.body.style.overflow = ""; }
+$("lbX").onclick = closeLb; $("lbIn").onclick = () => lbZoom(lbZ * 1.5); $("lbOut").onclick = () => lbZoom(lbZ / 1.5);
+$("lbS").onclick = e => { if (e.target === $("lbS") && lbZ === 1) closeLb(); };
+$("lbI").ondblclick = e => { const r = $("lbS").getBoundingClientRect(); lbZoom(lbZ > 1 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); };
+$("lbS").addEventListener("wheel", e => { if (!e.ctrlKey && lbZ === 1 && Math.abs(e.deltaY) < 40) return; e.preventDefault(); const r = $("lbS").getBoundingClientRect(); lbZoom(lbZ * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+const tDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$("lbS").addEventListener("touchstart", e => { if (e.touches.length === 2) { const r = $("lbS").getBoundingClientRect(); lbPinch = { d: tDist(e.touches), z: lbZ, x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top }; } }, { passive: true });
+$("lbS").addEventListener("touchmove", e => { if (lbPinch && e.touches.length === 2) { e.preventDefault(); lbZoom(lbPinch.z * tDist(e.touches) / lbPinch.d, lbPinch.x, lbPinch.y); } }, { passive: false });
+$("lbS").addEventListener("touchend", e => { if (e.touches.length < 2) lbPinch = null; });
+// 拖曳平移（滑鼠）
+let lbDrag = null;
+$("lbS").addEventListener("pointerdown", e => { if (lbZ > 1 && e.pointerType === "mouse") { lbDrag = { x: e.clientX, y: e.clientY, l: $("lbS").scrollLeft, t: $("lbS").scrollTop }; e.preventDefault(); } });
+window.addEventListener("pointermove", e => { if (lbDrag) { $("lbS").scrollLeft = lbDrag.l - (e.clientX - lbDrag.x); $("lbS").scrollTop = lbDrag.t - (e.clientY - lbDrag.y); } });
+window.addEventListener("pointerup", () => { lbDrag = null; });
+document.addEventListener("keydown", e => { if ($("lb").hidden) return; if (e.key === "Escape") closeLb(); if (e.key === "+" || e.key === "=") lbZoom(lbZ * 1.5); if (e.key === "-") lbZoom(lbZ / 1.5); }, true);
 
 /* 我的攤位 */
 const myBooth = () => myG ? gal.find(b => b.g === myG) : null;

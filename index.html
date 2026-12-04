@@ -98,6 +98,17 @@ details summary{cursor:pointer;color:var(--sel)}
 #hallGuestW[hidden]{display:none!important}
 /* 漫步逛展 */
 .walk{display:grid;gap:14px}
+.lb{position:fixed;inset:0;z-index:200000;background:#1a0a00;display:grid;grid-template-rows:1fr auto}
+.lb[hidden]{display:none}
+.lbs{overflow:hidden;display:grid;place-items:center;padding:12px;touch-action:pan-x pan-y;cursor:zoom-out}
+.lbs.z{overflow:auto;display:block;cursor:grab;place-items:initial}
+.lbs img{max-width:100%;max-height:100%;object-fit:contain;display:block;margin:auto;cursor:zoom-in;border-radius:6px;background:#fff;user-select:none;-webkit-user-drag:none}
+.lbs.z img{cursor:grab}
+.lbbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom));background:#330000;color:#f8eadb}
+.lbtools{display:flex;gap:8px;align-items:center}#lbP{min-width:4em;text-align:center;font-size:14px}
+.lbbar .btn:not(.p){background:transparent;color:#f8eadb;border-color:#6b3a1a;font-size:20px;min-width:44px}
+.work .im{cursor:zoom-in}
+.zbtn{all:unset;display:block;cursor:zoom-in;border-radius:8px}.zbtn:focus-visible{outline:3px solid var(--acc)}
 .wfloor.rowm{background:linear-gradient(to bottom,light-dark(#fff6ea,#2b120a) 0,light-dark(#fff6ea,#2b120a) 272px,var(--aidk) 272px,var(--aidk) 280px,light-dark(#e9d6c2,#3a1a0c) 280px);background-size:auto;cursor:pointer}
 .wfloor.rowm .wb{box-shadow:0 14px 0 #0002;border-bottom-width:6px}
 .wfloor.rowm .wb .wl{font-size:14px;padding:6px 8px}
@@ -507,6 +518,10 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   </form>
 </dialog>
 <script type="module" src="app.js"></script>
+<div id="lb" class="lb" hidden role="dialog" aria-modal="true" aria-label="作品大圖">
+  <div class="lbs" id="lbS"><img id="lbI" alt=""></div>
+  <div class="lbbar"><strong id="lbT"></strong><span class="lbtools"><button type="button" class="btn" id="lbOut" aria-label="縮小">－</button><span id="lbP">100%</span><button type="button" class="btn" id="lbIn" aria-label="放大">＋</button><button type="button" class="btn p" id="lbX">關閉</button></span></div>
+</div>
 <div id="printArea"></div>
 </body>
 </html>
