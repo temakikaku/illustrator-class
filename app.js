@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, addDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, addDoc, collection, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHER_EMAILS, STUDENT_DOMAIN } from "./firebase-config.js";
 
 /* ---------- 共用小工具 ---------- */
@@ -12,9 +12,9 @@ const pad = n => String(n).padStart(2, "0");
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const dt = ms => { if (!ms) return ""; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const starTxt = n => "★".repeat(n) + "☆".repeat(5 - n);
-const KC = { "講解": "", "Wordwall": "w", "表單": "f", "實作": "h" };
+const KC = { "講解": "", "Wordwall": "w", "表單": "f", "實作": "h", "規劃表": "w" };
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const cleanActs = l => Array.isArray(l) ? l.slice(0, 30).map((a, i) => ({ id: /^[\w-]{1,40}$/.test(a.id || "") ? a.id : "x" + i, t: str(a.t, 40) || "未命名活動", k: KC[a.k] !== undefined ? a.k : "講解", d: str(a.d, 300), u: safeUrl(a.u), m: Math.max(1, Math.min(120, Math.round(+a.m) || 5)) })) : [];
+const cleanActs = l => Array.isArray(l) ? l.slice(0, 30).map((a, i) => ({ id: /^[\w-]{1,40}$/.test(a.id || "") ? a.id : "x" + i, t: str(a.t, 40) || "未命名活動", k: KC[a.k] !== undefined ? a.k : "講解", d: str(a.d, 300), u: safeUrl(a.u), l: /^[\w-]{1,40}$/.test(a.l || "") ? a.l : "", m: Math.max(1, Math.min(120, Math.round(+a.m) || 5)) })) : [];
 const sidEmail = sid => sid.toLowerCase() + "@" + STUDENT_DOMAIN;
 
 /* ---------- 狀態 ---------- */
@@ -43,7 +43,7 @@ function renderStage() {
   $("stage").innerHTML = `<span class="kind ${KC[a.k] || ""}">${acts.length ? `第 ${S.idx + 1} 關 · ` : ""}${esc(a.k)}</span>
    <h3>${esc(a.t)}</h3><p>${esc(a.d)}</p>
    ${acts.length ? `<div class="timer${ms < 60000 && ms > 0 ? " low" : ""}" id="tm">${fmt(ms)}</div><div class="paused" id="ps"></div>` : ""}
-   <div style="margin-top:14px">${u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener">開啟${a.k === "Wordwall" ? "遊戲" : a.k === "表單" ? "表單" : "連結"}</a>` : (a.k === "Wordwall" || a.k === "表單" ? `<span class="nolink">老師尚未設定連結</span>` : "")}</div>`;
+   <div style="margin-top:14px">${a.k === "規劃表" ? (a.l && lessons.some(x => x.id === a.l) ? `<a class="go" href="#plan-${esc(a.l)}">開啟規劃表</a>` : `<span class="nolink">老師尚未指定規劃表</span>`) : u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener">開啟${a.k === "Wordwall" ? "遊戲" : a.k === "表單" ? "表單" : "連結"}</a>` : (a.k === "Wordwall" || a.k === "表單" ? `<span class="nolink">老師尚未設定連結</span>` : "")}</div>`;
   tick();
 }
 function tick() {
@@ -131,24 +131,28 @@ $("copyCsv").onclick = async () => {
 
 /* ---------- 版面切換 ---------- */
 function render() {
-  const hp = page === "hall", tv = role === "teacher";
+  const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
   $("tabC").textContent = tv ? "教師控制台" : "課堂";
-  $("tabC").setAttribute("aria-pressed", !hp); $("tabH").setAttribute("aria-pressed", hp);
-  $("who").textContent = tv ? "老師" : me ? `${me.name}（${me.sid}）` : "";
+  $("tabC").setAttribute("aria-pressed", !hp && !pp); $("tabH").setAttribute("aria-pressed", hp); $("tabP").setAttribute("aria-pressed", pp);
+  $("tabP").hidden = !(role === "teacher" || role === "student");
+  $("who").textContent = tv ? (RL[staffRole] || "老師") : me ? `${me.name}（${me.sid}）` : "";
   $("logout").hidden = !role;
   const pend = role === "pending", needLogin = !role || pend;
   $("auth").hidden = !!role || wantTeacher;
   $("tauth").hidden = !!role || !wantTeacher;
   $("profile").hidden = !pend;
   $("hall").hidden = !hp || needLogin;
-  $("main").hidden = hp || needLogin || (role === "student" && !me);
-  $("teacher").hidden = !tv; $("manage").hidden = hp || !tv; $("records").hidden = hp || !tv; $("main").classList.toggle("t", tv);
-  $("title").textContent = hp ? "Illustrator 作品展覽館" : "今天的 Illustrator 實作課";
+  $("plan").hidden = !pp || needLogin || (role === "student" && !me);
+  $("main").hidden = hp || pp || needLogin || (role === "student" && !me);
+  $("teacher").hidden = !tv; $("manage").hidden = hp || pp || !tv; $("records").hidden = hp || pp || !tv; $("main").classList.toggle("t", tv);
+  $("title").textContent = hp ? "Illustrator 作品展覽館" : pp ? (tv ? "作業規劃與學習歷程" : "我的作業規劃與學習歷程") : "今天的 Illustrator 實作課";
   $("subt").textContent = pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" : hp ? "請先登入，才能逛展覽館。" : "用 Google 帳號，或用學號＋密碼登入。")
     : hp ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。"
+    : pp ? (tv ? "設定每堂課的作業與題目，追蹤全班規劃進度並給回饋。" : "每堂課動手前先規劃，課後寫下反思。一整學期的規劃會串成你的學習歷程。")
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
   if (hp && !needLogin) { renderHall(); return; }
+  if (pp && !needLogin) { if (role === "teacher" || me) renderPlan(); return; }
   if (needLogin) return;
   $("mins").value = cur().m;
   $("prev").disabled = S.idx <= 0; $("next").disabled = S.idx >= acts.length - 1;
@@ -158,6 +162,7 @@ function render() {
 function go(pg, hash) { page = pg; try { location.hash = hash || pg; } catch (e) { } render(); }
 $("tabC").onclick = () => go("class");
 $("tabH").onclick = () => go("hall");
+$("tabP").onclick = () => go("plan", pSel && role === "student" ? "plan-" + pSel : "plan");
 $("logout").onclick = () => { if (auth) signOut(auth); };
 
 /* ---------- 登入／註冊 ---------- */
@@ -266,16 +271,19 @@ let edI = -1; const dlg = $("dlg");
 function openEd(i) {
   edI = i; const a = i >= 0 ? acts[i] : { t: "", k: "Wordwall", d: "", u: "", m: 5 };
   $("dlgT").textContent = i >= 0 ? "編輯活動" : "新增活動";
-  $("eT").value = a.t; $("eK").value = a.k; $("eD").value = a.d; $("eU").value = a.u; $("eM").value = a.m; $("eDel").hidden = i < 0; dlg.showModal();
+  $("eT").value = a.t; $("eK").value = a.k; $("eD").value = a.d; $("eU").value = a.u; $("eM").value = a.m; $("eDel").hidden = i < 0;
+  $("eL").innerHTML = lessons.map(l => `<option value="${esc(l.id)}"${l.id === a.l ? " selected" : ""}>第 ${lessonNo(l)} 堂　${esc(l.title)}</option>`).join("") || `<option value="">（請先到「作業規劃 → 課次與題目」新增課次）</option>`;
+  $("eLwrap").hidden = a.k !== "規劃表"; dlg.showModal();
 }
 $("add").onclick = () => openEd(-1);
 $("acts").onclick = e => { const g = e.target.closest("[data-go]"), d = e.target.closest("[data-ed]"); if (g) setStage(+g.dataset.go); if (d) openEd(+d.dataset.ed); };
 $("eCancel").onclick = () => dlg.close();
+$("eK").onchange = e => { $("eLwrap").hidden = e.target.value !== "規劃表"; };
 $("eDel").onclick = () => { acts.splice(edI, 1); if (S.idx >= acts.length) S.idx = Math.max(0, acts.length - 1); saveActs(); dlg.close(); render(); writeState(); };
 $("ef").onsubmit = e => {
   e.preventDefault(); const u = $("eU").value.trim();
   if (u && !safeUrl(u)) { $("eU").setCustomValidity("請輸入 https 開頭的網址"); $("eU").reportValidity(); return; } $("eU").setCustomValidity("");
-  const a = { id: edI >= 0 ? acts[edI].id : newId(), t: $("eT").value.trim() || "未命名活動", k: $("eK").value, d: $("eD").value.trim(), u, m: Math.max(1, Math.min(120, Math.round(+$("eM").value || 5))) };
+  const a = { id: edI >= 0 ? acts[edI].id : newId(), t: $("eT").value.trim() || "未命名活動", k: $("eK").value, d: $("eD").value.trim(), u, l: $("eK").value === "規劃表" ? $("eL").value : "", m: Math.max(1, Math.min(120, Math.round(+$("eM").value || 5))) };
   const wasEmpty = !acts.length;
   if (edI >= 0) acts[edI] = a; else acts.push(a);
   saveActs(); if ((edI === S.idx || wasEmpty) && !S.running) S.remain = cur().m * 60000;
@@ -425,6 +433,311 @@ $("myWorks").onclick = e => {
   const id = b.dataset.mydel; deleteDoc(doc(fs, "works", id)).catch(() => { }); deleteDoc(doc(fs, "workImgs", id)).catch(() => { });
 };
 
+/* ---------- 作業規劃（學習歷程） ---------- */
+const QT = { short: "簡答（一行）", long: "詳答（多行）", image: "上傳圖片", colors: "配色色票", checks: "勾選清單", steps: "步驟與時間表", url: "網址連結", work: "選擇展覽館作品" };
+const DEFAULT_Q = [
+  { label: "這次的主題與目標", hint: "你要做什麼？完成後希望達到什麼效果？", type: "long", sec: "A", req: true },
+  { label: "延續上一次：要保留、改進或延伸什麼", hint: "對照上一堂的反思和老師回饋", type: "long", sec: "A", req: false },
+  { label: "構想說明", hint: "用文字描述你的設計構想", type: "long", sec: "A", req: true },
+  { label: "草圖", hint: "上傳手繪草圖或線框圖", type: "image", sec: "A", req: false },
+  { label: "配色", hint: "", type: "colors", sec: "A", req: false },
+  { label: "預計使用的 Illustrator 工具", hint: "", type: "checks", sec: "A", req: false, opts: ["選取工具", "直接選取", "鋼筆工具", "形狀建立程式", "路徑管理員", "漸層", "漸層網格", "文字工具", "即時上色", "影像描圖", "寬度工具", "圖層"] },
+  { label: "製作步驟與時間分配", hint: "", type: "steps", sec: "A", req: false },
+  { label: "參考資料", hint: "貼上網址或寫下靈感來源", type: "url", sec: "A", req: false },
+  { label: "實際完成情況", hint: "完成了哪些？和規劃相比有什麼調整？", type: "long", sec: "B", req: false },
+  { label: "遇到的困難與解決方法", hint: "", type: "long", sec: "B", req: false },
+  { label: "下次想改進的地方", hint: "這一題會出現在下一堂課規劃的最上方", type: "long", sec: "B", req: false, carry: true },
+  { label: "本堂作品", hint: "從你的展覽館攤位選一件", type: "work", sec: "B", req: false }
+];
+let lessons = [], plans = [], admins = [], staffRole = null;
+let pSel = null, pDraft = null, pSaveT = null, pTab = "prog", pvSel = null, lEd = null, qEd = null;
+const isOwnerUI = () => staffRole === "owner", canManage = () => staffRole === "owner" || staffRole === "teacher";
+const fid = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const cleanQ = l => (Array.isArray(l) ? l : []).slice(0, 40).map(q => ({ id: /^[\w-]{1,40}$/.test(q.id || "") ? q.id : fid(), label: str(q.label, 80) || "未命名題目", hint: str(q.hint, 160), type: QT[q.type] ? q.type : "long", sec: q.sec === "B" ? "B" : "A", req: !!q.req, carry: !!q.carry, opts: Array.isArray(q.opts) ? q.opts.slice(0, 30).map(o => str(o, 30)).filter(Boolean) : [] }));
+const lessonNo = l => lessons.indexOf(l) + 1;
+const planOf = (s, lid) => plans.find(p => p.sid === s && p.lid === lid);
+const prevLesson = l => { const i = lessons.indexOf(l); return i > 0 ? lessons[i - 1] : null; };
+function planStatus(p) { if (!p) return ["", "未開始"]; if (p.tc) return ["f", "已回饋"]; if (p.status === "submitted") return ["s", "已提交"]; return ["d", "草稿"]; }
+
+function renderPlan() {
+  const tv = role === "teacher";
+  $("pStu").hidden = tv; $("pTea").hidden = !tv;
+  if (tv) return renderPlanTeacher();
+  renderPlanStudent();
+}
+
+/* 學生端 */
+function visibleLessons() { return lessons.filter(l => l.open || planOf(sid, l.id)); }
+function renderPlanStudent() {
+  const vis = visibleLessons();
+  if (!pSel || !vis.some(l => l.id === pSel)) { const openL = vis.filter(l => l.open); pSel = (openL[openL.length - 1] || vis[vis.length - 1] || {}).id || null; }
+  $("pTl").innerHTML = lessons.map(l => {
+    const p = planOf(sid, l.id), [c, t] = planStatus(p), lock = !l.open && !p;
+    return `<li class="${l.id === pSel ? "on " : ""}${p && p.status === "submitted" ? "ok " : ""}${lock ? "lock" : ""}" data-pl="${esc(l.id)}"${lock ? "" : ' tabindex="0"'}><span class="pt"></span><div class="no">第 ${lessonNo(l)} 堂${l.date ? " · " + esc(l.date) : ""}</div><div class="tt">${esc(l.title)}</div><span class="chip ${lock ? "" : c}">${lock ? "尚未開放" : t}</span></li>`;
+  }).join("") || `<li class="lock" style="padding-left:10px">老師還沒有安排課次。</li>`;
+  renderPlanEditor();
+}
+$("pTl").onclick = e => { const li = e.target.closest("[data-pl]"); if (!li || li.classList.contains("lock")) return; flushPlan(); pSel = li.dataset.pl; pDraft = null; try { location.hash = "plan-" + pSel; } catch (er) { } renderPlanStudent(); };
+$("pTl").onkeydown = e => { if (e.key === "Enter") $("pTl").onclick(e); };
+
+function fieldInput(q, v, ro) {
+  const id = esc(q.id), dis = ro ? " disabled" : "";
+  switch (q.type) {
+    case "short": return `<input data-f="${id}" maxlength="200" value="${esc(v || "")}"${dis}>`;
+    case "url": return `<input data-f="${id}" maxlength="400" value="${esc(v || "")}" placeholder="https://…"${dis}>`;
+    case "long": return `<textarea data-f="${id}" maxlength="2000"${dis}>${esc(v || "")}</textarea>`;
+    case "image": return `${typeof v === "string" && v.startsWith("data:image/") ? `<img class="imgp" src="${esc(v)}" alt="${esc(q.label)}">` : `<div class="note" style="margin:0">尚未上傳</div>`}${ro ? "" : `<div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">上傳圖片<input type="file" accept="image/png,image/jpeg,image/webp" data-img="${id}" hidden></label>${v ? `<button class="btn" data-imgx="${id}" type="button">移除</button>` : ""}<span class="note" style="margin:0">會自動壓縮</span></div>`}`;
+    case "colors": { const a = Array.isArray(v) ? v.filter(c => /^#[0-9a-f]{6}$/i.test(c)) : []; return `<div class="sw">${a.map((c, i) => `<i style="background:${c}" title="${c}"></i>${ro ? "" : `<button class="x" data-cx="${id}|${i}" type="button" aria-label="移除 ${c}">✕</button>`}`).join("")}${ro ? (a.length ? "" : `<span class="note" style="margin:0">未填寫</span>`) : `<label class="btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">＋ 新增顏色<input type="color" data-cadd="${id}" style="width:32px;height:28px;padding:0;border:0;min-height:0"></label>`}</div>`; }
+    case "checks": { const a = Array.isArray(v) ? v : []; return `<div class="tg">${q.opts.map(o => `<label class="${a.includes(o) ? "on" : ""}"><input type="checkbox" data-chk="${id}" value="${esc(o)}"${a.includes(o) ? " checked" : ""}${dis}>${esc(o)}</label>`).join("") || `<span class="note">老師尚未設定選項</span>`}</div>`; }
+    case "steps": { const a = Array.isArray(v) && v.length ? v : (ro ? [] : [{ t: "", m: "" }]); const tot = a.reduce((s, r) => s + (+r.m || 0), 0);
+      return `<div class="scroll"><table class="steps"><thead><tr><th>步驟</th><th style="width:100px">預計分鐘</th>${ro ? "" : "<th style='width:50px'></th>"}</tr></thead><tbody>${a.map((r, i) => `<tr><td><input data-st="${id}|${i}|t" value="${esc(r.t || "")}" maxlength="80"${dis}></td><td><input data-st="${id}|${i}|m" value="${esc(r.m || "")}" inputmode="numeric" maxlength="4"${dis}></td>${ro ? "" : `<td><button class="x lnk" data-sx="${id}|${i}" type="button" aria-label="刪除步驟">✕</button></td>`}</tr>`).join("")}</tbody></table></div>${ro ? "" : `<div><button class="btn" data-sadd="${id}" type="button">＋ 新增步驟</button> <span class="note">合計 ${tot} 分鐘</span></div>`}`; }
+    case "work": { const my = works.filter(w => w.sid === (ro ? pvSel?.sid : sid)); const w = my.find(x => x.id === v);
+      return ro ? (w ? `<div class="row"><img src="${esc(w.thumb)}" alt="" style="width:120px;border-radius:6px"><span>${esc(w.t)}</span></div>` : `<span class="note">未選擇</span>`)
+        : `<select data-f="${id}"><option value="">（還沒選）</option>${my.map(x => `<option value="${esc(x.id)}"${x.id === v ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>${my.length ? "" : `<div class="note">你的展覽館攤位還沒有作品，先到「作品展覽館」上傳。</div>`}`; }
+  }
+  return "";
+}
+function carryBox(l, s) {
+  const pl = prevLesson(l); if (!pl) return "";
+  const pp = planOf(s, pl.id); const cq = pl.fields.filter(q => q.carry);
+  const items = cq.map(q => pp && pp.a[q.id] ? `<div><b>${esc(q.label)}：</b>${esc(String(pp.a[q.id]))}</div>` : "").join("");
+  const tc = pp && pp.tc ? `<div style="margin-top:6px"><b>老師回饋：</b>${esc(pp.tc)}</div>` : "";
+  if (!items && !tc) return "";
+  return `<div class="prev" style="margin-top:16px"><h4>延續上一堂：第 ${lessonNo(pl)} 堂「${esc(pl.title)}」</h4>${items}${tc}</div>`;
+}
+function renderPlanEditor() {
+  const ed = $("pEd"), l = lessons.find(x => x.id === pSel);
+  if (!l) { ed.innerHTML = `<p class="note">目前沒有開放的規劃表。老師開放後，這裡就會出現。</p>`; return; }
+  const p = planOf(sid, l.id); if (!pDraft || pDraft.lid !== l.id) pDraft = { lid: l.id, a: JSON.parse(JSON.stringify(p ? p.a : {})) };
+  const ro = !l.open, [c, t] = planStatus(p), A = pDraft.a;
+  const qs = sec => l.fields.filter(q => q.sec === sec).map((q, i) => `<div class="q"><b>${esc(q.label)}${q.req ? ' <span class="req">*</span>' : ""}</b>${q.hint ? `<small>${esc(q.hint)}</small>` : ""}${fieldInput(q, A[q.id], ro)}</div>`).join("");
+  ed.innerHTML = `<div class="row" style="justify-content:space-between"><span class="kind">第 ${lessonNo(l)} 堂${l.date ? " · " + esc(l.date) : ""}</span><span class="chip ${c}" id="pSt">${t}${p && p.updatedAt ? " · " + dt(p.updatedAt) : ""}</span></div>
+    <h2 style="font-size:30px;margin:10px 0 12px">${esc(l.title)}</h2>
+    ${l.brief ? `<div class="brief"><b>老師的作業說明</b><p class="ro">${esc(l.brief)}</p></div>` : ""}
+    ${carryBox(l, sid)}
+    ${l.fields.some(q => q.sec === "A") ? `<h3 class="sec">一、課前規劃 <span>動手前填寫</span></h3>${qs("A")}` : ""}
+    ${l.fields.some(q => q.sec === "B") ? `<h3 class="sec">二、課後反思 <span>下課前填寫</span></h3>${qs("B")}` : ""}
+    <div class="fb" style="margin-top:16px"><b>老師回饋</b><p class="ro" style="color:${p && p.tc ? "var(--ink)" : "var(--mut)"}">${p && p.tc ? esc(p.tc) : "提交後，老師的回饋會顯示在這裡。"}</p></div>
+    ${ro ? `<p class="note">這堂課的規劃表已關閉，只能查看。</p>` : `<div class="bar"><span class="saveSt" id="pSave">內容會自動儲存，提交後仍可修改。</span><div class="row"><button class="btn" id="pSaveBtn" type="button">儲存草稿</button><button class="btn p" id="pSubmit" type="button">${p && p.status === "submitted" ? "更新提交" : "提交規劃給老師"}</button></div></div>`}`;
+  if (ro) return;
+  $("pSaveBtn").onclick = () => savePlan(false);
+  $("pSubmit").onclick = () => {
+    const miss = l.fields.filter(q => q.req && !hasVal(A[q.id]));
+    if (miss.length) { $("pSave").textContent = "還有必填題目沒寫：" + miss.map(q => q.label).join("、"); $("pSave").style.color = "var(--warn)"; return; }
+    savePlan(true);
+  };
+}
+const hasVal = v => Array.isArray(v) ? v.some(x => typeof x === "object" ? (x.t || x.m) : x) : !!(v && String(v).trim());
+function markDirty() { const s = $("pSave"); if (s) { s.style.color = ""; s.textContent = "編輯中…"; } clearTimeout(pSaveT); pSaveT = setTimeout(() => savePlan(false), 1500); }
+function flushPlan() { if (pSaveT) { clearTimeout(pSaveT); pSaveT = null; savePlan(false); } }
+let pq = Promise.resolve();
+function savePlan(submit) {
+  clearTimeout(pSaveT); pSaveT = null;
+  if (role !== "student" || !pDraft) return;
+  const l = lessons.find(x => x.id === pDraft.lid); if (!l || !l.open) return;
+  const p = planOf(sid, l.id), now = Date.now();
+  const body = { sid, lid: l.id, a: JSON.parse(JSON.stringify(pDraft.a)), updatedAt: now, status: submit ? "submitted" : (p && p.status === "submitted" ? "submitted" : "draft") };
+  if (submit) body.submittedAt = now;
+  const size = JSON.stringify(body).length;
+  if (size > 950000) { $("pSave").textContent = "內容太大了（多半是圖片），請移除一張圖片再試。"; $("pSave").style.color = "var(--warn)"; return; }
+  pq = pq.then(() => setDoc(doc(fs, "plans", sid + "__" + l.id), body, { merge: true }))
+    .then(() => { const s = $("pSave"); if (s) { s.style.color = ""; s.textContent = (submit ? "已提交！" : "已自動儲存 ") + dt(now); }
+      if (submit && me) { me.log = (me.log || []).concat({ at: now, ev: "plan", t: `第 ${lessonNo(l)} 堂規劃：${l.title}` }); saveMe(); } })
+    .catch(() => { const s = $("pSave"); if (s) { s.textContent = "儲存失敗，請檢查網路。"; s.style.color = "var(--warn)"; } });
+}
+$("pEd").addEventListener("input", e => {
+  const t = e.target; if (!pDraft) return; const A = pDraft.a;
+  if (t.dataset.f) { A[t.dataset.f] = t.value; markDirty(); }
+  else if (t.dataset.st) { const [f, i, k] = t.dataset.st.split("|"); A[f] = Array.isArray(A[f]) && A[f].length ? A[f] : [{ t: "", m: "" }]; A[f][+i] = { ...A[f][+i], [k]: t.value }; markDirty(); }
+});
+$("pEd").addEventListener("change", async e => {
+  const t = e.target; if (!pDraft) return; const A = pDraft.a;
+  if (t.dataset.chk) { const f = t.dataset.chk, a = new Set(Array.isArray(A[f]) ? A[f] : []); t.checked ? a.add(t.value) : a.delete(t.value); A[f] = [...a]; t.closest("label").classList.toggle("on", t.checked); markDirty(); }
+  else if (t.dataset.cadd) { const f = t.dataset.cadd; A[f] = (Array.isArray(A[f]) ? A[f] : []).concat(t.value).slice(0, 12); renderPlanEditor(); markDirty(); }
+  else if (t.dataset.img) {
+    const f = t.files[0]; if (!f) return; const s = $("pSave"); if (s) s.textContent = "壓縮圖片中…";
+    try { const d = await shrink(f, 1200, 250000); if (!d) throw 0; A[t.dataset.img] = d; renderPlanEditor(); savePlan(false); }
+    catch (er) { const s2 = $("pSave"); if (s2) { s2.textContent = "圖片處理失敗，請換一張 PNG 或 JPG。"; s2.style.color = "var(--warn)"; } }
+  }
+});
+$("pEd").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t || !pDraft) return; const A = pDraft.a;
+  if (t.dataset.cx) { const [f, i] = t.dataset.cx.split("|"); A[f].splice(+i, 1); renderPlanEditor(); markDirty(); }
+  if (t.dataset.sadd) { const f = t.dataset.sadd; A[f] = (Array.isArray(A[f]) && A[f].length ? A[f] : [{ t: "", m: "" }]).concat({ t: "", m: "" }); renderPlanEditor(); }
+  if (t.dataset.sx) { const [f, i] = t.dataset.sx.split("|"); if (Array.isArray(A[f])) A[f].splice(+i, 1); renderPlanEditor(); markDirty(); }
+  if (t.dataset.imgx) { A[t.dataset.imgx] = ""; renderPlanEditor(); markDirty(); }
+});
+window.addEventListener("beforeunload", flushPlan);
+
+/* 列印整學期 */
+function answerText(q, v) {
+  if (!hasVal(v)) return "";
+  if (q.type === "checks") return v.join("、");
+  if (q.type === "colors") return v.join("  ");
+  if (q.type === "steps") return v.filter(r => r.t || r.m).map((r, i) => `${i + 1}. ${r.t}（${r.m || "?"} 分）`).join("\n");
+  if (q.type === "image") return "（附圖）";
+  if (q.type === "work") { const w = works.find(x => x.id === v); return w ? w.t : ""; }
+  return String(v);
+}
+function printPlans(s, name) {
+  const area = $("printArea"); area.innerHTML = "";
+  const h1 = document.createElement("h1"); h1.textContent = `${name}（${s}）Illustrator 課程學習歷程`; area.append(h1);
+  lessons.forEach(l => {
+    const p = planOf(s, l.id); if (!p) return;
+    const h = document.createElement("h2"); h.textContent = `第 ${lessonNo(l)} 堂　${l.title}${l.date ? "（" + l.date + "）" : ""}`; area.append(h);
+    l.fields.forEach(q => {
+      const v = p.a[q.id]; if (!hasVal(v)) return;
+      const b = document.createElement("h4"); b.textContent = q.label; b.style.margin = "10px 0 2px"; area.append(b);
+      if (q.type === "image" && String(v).startsWith("data:image/")) { const im = document.createElement("img"); im.src = v; im.style.maxWidth = "60%"; area.append(im); }
+      else { const d = document.createElement("div"); d.style.whiteSpace = "pre-wrap"; d.textContent = answerText(q, v); area.append(d); }
+    });
+    if (p.tc) { const d = document.createElement("p"); d.textContent = "老師回饋：" + p.tc; d.style.fontStyle = "italic"; area.append(d); }
+  });
+  setTimeout(() => window.print(), 300);
+}
+$("pPrint").onclick = () => { flushPlan(); if (me) printPlans(sid, me.name); };
+
+/* 老師端 */
+function setPTab(t) { pTab = t; for (const [b, v, k] of [["ptProg", "pvProg", "prog"], ["ptLes", "pvLes", "les"], ["ptAdm", "pvAdm", "adm"]]) { $(b).setAttribute("aria-pressed", t === k); $(v).hidden = t !== k; } renderPlanTeacher(); }
+$("ptProg").onclick = () => setPTab("prog"); $("ptLes").onclick = () => setPTab("les"); $("ptAdm").onclick = () => setPTab("adm");
+function renderPlanTeacher() {
+  $("ptLes").hidden = false;
+  if (pTab === "prog") renderMatrix(); else if (pTab === "les") renderLessonsAdmin(); else renderAdmins();
+}
+let mxLesson = null;
+function mxRows() { const q = $("pq").value.trim().toLowerCase(); return students.filter(s => !q || [s.sid, s.name, s.cls].join(" ").toLowerCase().includes(q)).sort((a, b) => (a.cls + a.sid).localeCompare(b.cls + b.sid)); }
+function renderMatrix() {
+  if (!mxLesson || !lessons.some(l => l.id === mxLesson)) mxLesson = (lessons.filter(l => l.open).pop() || lessons[lessons.length - 1] || {}).id;
+  $("mxh").innerHTML = "<th>學生</th>" + lessons.map(l => `<th><button class="lnk" data-mxl="${esc(l.id)}" style="font-size:13px;${l.id === mxLesson ? "font-weight:700;text-decoration:underline" : ""}">第 ${lessonNo(l)} 堂<br><span style="font-weight:400;color:var(--mut)">${esc(l.title.slice(0, 10))}</span></button></th>`).join("");
+  const rows = mxRows();
+  $("mxb").innerHTML = rows.map(s => `<tr><td>${esc(s.name)}<br><small class="note">${esc(s.sid)}${s.cls ? " · " + esc(s.cls) : ""}</small></td>${lessons.map(l => { const [c, t] = planStatus(planOf(s.sid, l.id)); const on = pvSel && pvSel.sid === s.sid && pvSel.lid === l.id; return `<td><button data-mx="${esc(s.sid)}|${esc(l.id)}" ${on ? 'style="outline:2px solid var(--sel);border-radius:99px"' : ""}><span class="chip ${c}">${t}</span></button></td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="${lessons.length + 1}" class="note">還沒有學生註冊。</td></tr>`;
+  renderPView();
+}
+$("pq").oninput = renderMatrix;
+$("mxh").onclick = e => { const b = e.target.closest("[data-mxl]"); if (b) { mxLesson = b.dataset.mxl; renderMatrix(); } };
+$("mxb").onclick = e => { const b = e.target.closest("[data-mx]"); if (!b) return; const [s, l] = b.dataset.mx.split("|"); pvSel = { sid: s, lid: l }; mxLesson = l; renderMatrix(); if (innerWidth < 900) $("pView").scrollIntoView({ block: "start" }); };
+function renderPView() {
+  const box = $("pView"); if (!pvSel) return;
+  const l = lessons.find(x => x.id === pvSel.lid), s = students.find(x => x.sid === pvSel.sid); if (!l || !s) { box.innerHTML = `<p class="note">找不到這筆資料。</p>`; return; }
+  const p = planOf(s.sid, l.id), [c, t] = planStatus(p), A = p ? p.a : {};
+  const ta = box.querySelector("#tcIn"); const keep = ta && ta.dataset.k === s.sid + l.id ? ta.value : null;
+  box.innerHTML = `<div><span class="kind">第 ${lessonNo(l)} 堂 · ${esc(l.title)}</span><h2 style="margin:8px 0 2px">${esc(s.name)}（${esc(s.sid)}）</h2><span class="chip ${c}">${t}${p && p.submittedAt ? " " + dt(p.submittedAt) : ""}</span></div>
+    ${carryBox(l, s.sid)}
+    ${p ? l.fields.map(q => `<div><b>${esc(q.label)}</b>${hasVal(A[q.id]) ? (q.type === "image" ? fieldInput(q, A[q.id], true) : q.type === "colors" || q.type === "work" ? fieldInput(q, A[q.id], true) : `<p class="ro">${esc(answerText(q, A[q.id]))}</p>`) : `<p class="note" style="margin:2px 0">未填寫</p>`}</div>`).join("") : `<p class="note">這位同學還沒開始寫這堂的規劃。</p>`}
+    <label>給這位同學的回饋<textarea id="tcIn" data-k="${esc(s.sid + l.id)}" maxlength="1000"></textarea></label>
+    <div class="row"><button class="btn p" id="tcSend">送出回饋</button><button class="btn" id="pvPrev">上一位</button><button class="btn" id="pvNext">下一位</button><button class="btn" id="pvPrint">列印此生歷程</button></div><span class="note" id="tcMsg"></span>`;
+  $("tcIn").value = keep ?? (p && p.tc || "");
+  $("tcSend").onclick = () => { const v = $("tcIn").value.trim().slice(0, 1000);
+    setDoc(doc(fs, "plans", s.sid + "__" + l.id), { sid: s.sid, lid: l.id, tc: v, tcAt: Date.now() }, { merge: true }).then(() => $("tcMsg").textContent = "已送出回饋").catch(() => $("tcMsg").textContent = "送出失敗，請檢查權限或網路。"); };
+  const rows = mxRows(), i = rows.findIndex(x => x.sid === s.sid);
+  $("pvPrev").disabled = i <= 0; $("pvNext").disabled = i < 0 || i >= rows.length - 1;
+  $("pvPrev").onclick = () => { pvSel = { sid: rows[i - 1].sid, lid: l.id }; renderMatrix(); };
+  $("pvNext").onclick = () => { pvSel = { sid: rows[i + 1].sid, lid: l.id }; renderMatrix(); };
+  $("pvPrint").onclick = () => printPlans(s.sid, s.name);
+}
+$("pCsv").onclick = async () => {
+  const l = lessons.find(x => x.id === mxLesson); if (!l) return;
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const head = ["學號", "姓名", "班級", "狀態", ...l.fields.map(f => f.label), "老師回饋"];
+  const lines = [head.map(q).join(",")].concat(mxRows().map(s => { const p = planOf(s.sid, l.id); return [s.sid, s.name, s.cls, planStatus(p)[1], ...l.fields.map(f => p ? answerText(f, p.a[f.id]) : ""), p?.tc || ""].map(q).join(","); }));
+  try { await navigator.clipboard.writeText(lines.join("\n")); $("pCsv").textContent = "已複製"; } catch (e) { $("pCsv").textContent = "複製失敗"; }
+  setTimeout(() => $("pCsv").textContent = "複製成 CSV", 2000);
+};
+
+/* 課次與題目 */
+let qLesson = null;
+function saveLesson(l) { return setDoc(doc(fs, "lessons", l.id), { o: l.o, title: l.title, date: l.date, brief: l.brief, open: l.open, fields: l.fields }); }
+function renderLessonsAdmin() {
+  const can = canManage();
+  $("lAdd").hidden = !can; $("qAdd").hidden = !can; $("qCopy").hidden = !can; $("qTpl").hidden = !can;
+  if (!qLesson || !lessons.some(l => l.id === qLesson)) qLesson = (lessons[lessons.length - 1] || {}).id || null;
+  $("lList").innerHTML = lessons.map((l, i) => `<li class="${l.id === qLesson ? "cur" : ""}"><span class="n">${i + 1}</span><div><div>${esc(l.title)}</div><div class="meta">${esc(l.date || "未設日期")} · ${l.open ? "開放規劃" : "尚未開放"} · ${l.fields.length} 題</div></div><div class="row">${can ? `<button class="btn" data-lu="${i}" aria-label="上移">▲</button><button class="btn" data-ld="${i}" aria-label="下移">▼</button>` : ""}<button class="btn" data-lq="${esc(l.id)}">題目</button>${can ? `<button class="btn" data-le="${esc(l.id)}">編輯</button>` : ""}</div></li>`).join("") || `<li style="display:block;color:var(--mut)">還沒有課次，按「新增課次」開始。</li>`;
+  const l = lessons.find(x => x.id === qLesson);
+  $("qBox").hidden = !l;
+  if (l) {
+    $("qT").textContent = `第 ${lessonNo(l)} 堂「${l.title}」的題目（${l.fields.length} 題）`;
+    const row = (q, i) => `<li${qEd && qEd.q === q.id ? ' class="drag"' : ""}>${can ? `<div class="mv"><button data-qu="${i}" aria-label="上移">▲</button><button data-qd="${i}" aria-label="下移">▼</button></div>` : "<span></span>"}<div><div>${esc(q.label)}${q.req ? ' <span class="req">*</span>' : ""}</div><div class="ty">${QT[q.type]}${q.carry ? " · 帶到下一堂" : ""}</div></div><div class="row">${can ? `<button class="btn" data-qe="${i}">編輯</button>` : ""}</div></li>`;
+    $("qA").innerHTML = l.fields.map((q, i) => q.sec === "A" ? row(q, i) : "").join("") || `<li style="display:block;color:var(--mut)">沒有題目</li>`;
+    $("qB").innerHTML = l.fields.map((q, i) => q.sec === "B" ? row(q, i) : "").join("") || `<li style="display:block;color:var(--mut)">沒有題目</li>`;
+  }
+  renderEdBox();
+}
+function renderEdBox() {
+  const box = $("edBox");
+  if (lEd) {
+    const l = lEd.id ? lessons.find(x => x.id === lEd.id) : null, v = l || { title: "", date: "", brief: "", open: false };
+    box.innerHTML = `<h2>${l ? "編輯課次" : "新增課次"}</h2><form class="ctl" id="lF"><label>課次名稱<input id="lT" maxlength="60" required value="${esc(v.title)}" placeholder="例如：吉祥物設計"></label><label>日期<input id="lD" maxlength="20" value="${esc(v.date)}" placeholder="例如：12/10"></label><label>作業說明<textarea id="lB" maxlength="2000">${esc(v.brief)}</textarea></label><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lO" style="width:auto;min-height:0"${v.open ? " checked" : ""}>開放學生填寫規劃</label>
+      <div class="row" style="justify-content:space-between">${l ? `<button class="btn" type="button" id="lDel">刪除課次</button>` : "<span></span>"}<div class="row"><button class="btn" type="button" id="lX">取消</button><button class="btn p" type="submit">儲存</button></div></div><div class="err" id="lErr"></div></form>
+      ${l ? "" : `<p class="note">新課次會自動套用預設題目，之後可以再改。</p>`}`;
+    $("lX").onclick = () => { lEd = null; renderEdBox(); };
+    $("lF").onsubmit = e => { e.preventDefault();
+      const base = l ? { ...l } : { id: "L" + Date.now().toString(36), o: (lessons.reduce((m, x) => Math.max(m, x.o), 0) || 0) + 1, fields: cleanQ(DEFAULT_Q.map(q => ({ ...q, id: fid() }))) };
+      const nl = { ...base, title: $("lT").value.trim().slice(0, 60) || "未命名課次", date: $("lD").value.trim().slice(0, 20), brief: $("lB").value.trim().slice(0, 2000), open: $("lO").checked };
+      saveLesson(nl).then(() => { lEd = null; qLesson = nl.id; renderLessonsAdmin(); }).catch(() => $("lErr").textContent = "儲存失敗，請確認你有老師權限。"); };
+    if (l) $("lDel").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定刪除？學生已寫的規劃會保留"; return; } deleteDoc(doc(fs, "lessons", l.id)).then(() => { lEd = null; renderLessonsAdmin(); }); };
+    return;
+  }
+  if (qEd) {
+    const l = lessons.find(x => x.id === qEd.lid); const q = l && (qEd.q ? l.fields.find(x => x.id === qEd.q) : null);
+    const v = q || { label: "", hint: "", type: "long", sec: "A", req: false, carry: false, opts: [] };
+    box.innerHTML = `<h2>${q ? "編輯題目" : "新增題目"}</h2><form class="ctl" id="qF"><div class="ed">
+      <label class="full">題目<input id="qL" maxlength="80" required value="${esc(v.label)}"></label>
+      <label class="full">提示文字（選填）<input id="qH" maxlength="160" value="${esc(v.hint)}"></label>
+      <label>題型<select id="qTy">${Object.entries(QT).map(([k, t]) => `<option value="${k}"${k === v.type ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>放在<select id="qS"><option value="A"${v.sec === "A" ? " selected" : ""}>課前規劃</option><option value="B"${v.sec === "B" ? " selected" : ""}>課後反思</option></select></label>
+      <label class="full" id="qOw"${v.type === "checks" ? "" : " hidden"}>勾選項目（一行一個）<textarea id="qO">${esc(v.opts.join("\n"))}</textarea></label>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="qR" style="width:auto;min-height:0"${v.req ? " checked" : ""}>提交前必填</label>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="qC" style="width:auto;min-height:0"${v.carry ? " checked" : ""}>把答案帶到下一堂的最上方</label></div>
+      <div class="row" style="margin-top:14px;justify-content:space-between">${q ? `<button class="btn" type="button" id="qDel">刪除這題</button>` : "<span></span>"}<div class="row"><button class="btn" type="button" id="qX">取消</button><button class="btn p" type="submit">儲存</button></div></div><div class="err" id="qErr"></div></form>`;
+    $("qTy").onchange = e => { $("qOw").hidden = e.target.value !== "checks"; };
+    $("qX").onclick = () => { qEd = null; renderLessonsAdmin(); };
+    $("qF").onsubmit = e => { e.preventDefault();
+      const nq = cleanQ([{ id: q ? q.id : fid(), label: $("qL").value.trim(), hint: $("qH").value.trim(), type: $("qTy").value, sec: $("qS").value, req: $("qR").checked, carry: $("qC").checked, opts: $("qO").value.split("\n").map(x => x.trim()).filter(Boolean) }])[0];
+      const fields = q ? l.fields.map(x => x.id === q.id ? nq : x) : l.fields.concat(nq);
+      saveLesson({ ...l, fields }).then(() => { qEd = null; renderLessonsAdmin(); }).catch(() => $("qErr").textContent = "儲存失敗，請確認你有老師權限。"); };
+    if (q) $("qDel").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定刪除？"; return; } saveLesson({ ...l, fields: l.fields.filter(x => x.id !== q.id) }).then(() => { qEd = null; renderLessonsAdmin(); }); };
+    return;
+  }
+  box.innerHTML = `<p class="note">${canManage() ? "在左邊按課次的「編輯」，或題目的「編輯」，就會在這裡修改。" : "助教可以查看課次和題目，但不能修改。"}</p>`;
+}
+$("lAdd").onclick = () => { qEd = null; lEd = { id: null }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
+$("lList").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.lq) { qLesson = d.lq; lEd = null; qEd = null; renderLessonsAdmin(); }
+  if (d.le) { lEd = { id: d.le }; qEd = null; renderEdBox(); }
+  const swap = (i, j) => { if (j < 0 || j >= lessons.length) return; const a = lessons[i], c = lessons[j]; const ao = a.o, co = c.o === ao ? ao + (j > i ? 1 : -1) : c.o; Promise.all([saveLesson({ ...a, o: co }), saveLesson({ ...c, o: ao })]); };
+  if (d.lu) swap(+d.lu, +d.lu - 1); if (d.ld) swap(+d.ld, +d.ld + 1);
+};
+const qClick = e => {
+  const b = e.target.closest("button"); if (!b) return; const l = lessons.find(x => x.id === qLesson); if (!l) return; const d = b.dataset, f = l.fields.slice();
+  if (d.qe) { qEd = { lid: l.id, q: f[+d.qe].id }; lEd = null; renderLessonsAdmin(); }
+  const mv = (i, dir) => { let j = i + dir; while (j >= 0 && j < f.length && f[j].sec !== f[i].sec) j += dir; if (j < 0 || j >= f.length) return; [f[i], f[j]] = [f[j], f[i]]; saveLesson({ ...l, fields: f }); };
+  if (d.qu) mv(+d.qu, -1); if (d.qd) mv(+d.qd, 1);
+};
+$("qA").onclick = qClick; $("qB").onclick = qClick;
+$("qAdd").onclick = () => { if (qLesson) { qEd = { lid: qLesson, q: null }; lEd = null; renderEdBox(); } };
+$("qCopy").onclick = e => { const l = lessons.find(x => x.id === qLesson), pl = l && prevLesson(l); const b = e.currentTarget; if (!pl) { b.textContent = "這是第一堂"; setTimeout(() => b.textContent = "從上一堂複製題目", 1500); return; }
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定取代本堂題目？"; return; } b.dataset.sure = ""; b.textContent = "從上一堂複製題目";
+  saveLesson({ ...l, fields: cleanQ(pl.fields.map(q => ({ ...q, id: fid() }))) }); };
+$("qTpl").onclick = e => { const l = lessons.find(x => x.id === qLesson); const b = e.currentTarget; if (!l) return;
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定取代本堂題目？"; return; } b.dataset.sure = ""; b.textContent = "套用預設題目";
+  saveLesson({ ...l, fields: cleanQ(DEFAULT_Q.map(q => ({ ...q, id: fid() }))) }); };
+
+/* 管理員 */
+const RL = { owner: "主要管理員", teacher: "老師", ta: "助教" };
+function renderAdmins() {
+  const own = isOwnerUI(), boot = TEACHER_EMAILS.map(x => x.toLowerCase());
+  $("admAdd").hidden = !own;
+  const list = boot.map(e => ({ email: e, name: "（設定檔）", role: "owner", fixed: true })).concat(admins.filter(a => !boot.includes(a.email)));
+  $("admB").innerHTML = list.map(a => `<tr><td>${esc(a.name || "")}</td><td>${esc(a.email)}</td><td>${own && !a.fixed ? `<select data-ar="${esc(a.email)}" style="min-height:36px;padding:4px 8px">${Object.entries(RL).map(([k, t]) => `<option value="${k}"${k === a.role ? " selected" : ""}>${t}</option>`).join("")}</select>` : esc(RL[a.role] || a.role)}</td><td>${own && !a.fixed && a.email !== (authUser?.email || "").toLowerCase() ? `<button class="btn" data-adel="${esc(a.email)}">移除</button>` : a.email === (authUser?.email || "").toLowerCase() ? '<span class="note">你</span>' : ""}</td></tr>`).join("");
+}
+$("admB").onchange = e => { const s = e.target.closest("[data-ar]"); if (!s) return; const a = admins.find(x => x.email === s.dataset.ar); setDoc(doc(fs, "admins", s.dataset.ar), { ...a, role: s.value }).catch(() => { }); };
+$("admB").onclick = e => { const b = e.target.closest("[data-adel]"); if (!b) return; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定移除？"; return; } deleteDoc(doc(fs, "admins", b.dataset.adel)).catch(() => { }); };
+$("admF").onsubmit = e => { e.preventDefault(); $("admErr").textContent = "";
+  const em = $("admE").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $("admErr").textContent = "請輸入正確的 Email。"; return; }
+  if (em.endsWith("@" + STUDENT_DOMAIN)) { $("admErr").textContent = "不能把學生帳號設成管理員。"; return; }
+  setDoc(doc(fs, "admins", em), { email: em, name: $("admN").value.trim().slice(0, 20), role: $("admR").value, addedAt: Date.now() }).then(() => { $("admF").reset(); }).catch(() => $("admErr").textContent = "加入失敗：只有主要管理員可以新增。"); };
+
 /* ---------- 路由 ---------- */
 let pendingBooth = null;
 function route() {
@@ -432,6 +745,8 @@ function route() {
   wantTeacher = h === "teacher";
   if (h === "hall") { page = "hall"; openSid = null; }
   else if (h.startsWith("booth-")) { page = "hall"; pendingBooth = h.slice(6); }
+  else if (h === "plan") { page = "plan"; }
+  else if (h.startsWith("plan-")) { page = "plan"; if (pSel !== h.slice(5)) { flushPlan(); pSel = h.slice(5); pDraft = null; } }
   else page = "class";
   render();
 }
@@ -459,8 +774,14 @@ function subscribe() {
     me = { sid: str(d.sid, 20), name: str(d.name, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (first) { render(); logEnter(); beat(true); } else renderMine();
   }));
+  const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };
+  unsubs.push(onSnapshot(collection(fs, "lessons"), s => { lessons = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, o: +x.o || 0, title: str(x.title, 60) || "未命名課次", date: str(x.date, 20), brief: str(x.brief, 2000), open: !!x.open, fields: cleanQ(x.fields) }; }).sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); reP(); if (page === "class") renderStage(); }, () => { }));
+  const normP = d => { const x = d.data() || {}; return { id: d.id, sid: str(x.sid, 20), lid: str(x.lid, 40), a: x.a && typeof x.a === "object" ? x.a : {}, status: x.status === "submitted" ? "submitted" : "draft", updatedAt: +x.updatedAt || 0, submittedAt: +x.submittedAt || 0, tc: str(x.tc, 1000), tcAt: +x.tcAt || 0 }; };
+  if (role === "student") unsubs.push(onSnapshot(query(collection(fs, "plans"), where("sid", "==", sid)), s => { plans = s.docs.map(normP); if (page === "plan" && !(s.metadata && s.metadata.hasPendingWrites)) { if (pSaveT) return; const keep = document.activeElement && $("pEd").contains(document.activeElement); if (!keep) renderPlanStudent(); else { const p = planOf(sid, pSel), st = $("pSt"); if (st && p) { const [c, t] = planStatus(p); st.className = "chip " + c; st.textContent = t + " · " + dt(p.updatedAt); } } } }, () => { }));
   if (role === "teacher") {
-    unsubs.push(onSnapshot(collection(fs, "students"), s => { students = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); renderRecords(); }));
+    unsubs.push(onSnapshot(collection(fs, "plans"), s => { plans = s.docs.map(normP); if (page === "plan") { const ta = document.activeElement; if (ta && ta.id === "tcIn") return; renderPlan(); } }, () => { }));
+    unsubs.push(onSnapshot(collection(fs, "admins"), s => { admins = s.docs.map(d => { const x = d.data() || {}; return { email: d.id, name: str(x.name, 20), role: RL[x.role] ? x.role : "ta" }; }); if (page === "plan" && pTab === "adm") renderAdmins(); }, () => { }));
+    unsubs.push(onSnapshot(collection(fs, "students"), s => { students = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
   unsubs.push(onSnapshot(collection(fs, "booths"), s => { booths = s.docs.map(d => { const x = d.data() || {}; return { sid: d.id, name: str(x.name, 20), cls: str(x.cls, 20), intro: str(x.intro, 400) }; }); if (page === "hall") renderHall(); }));
@@ -471,8 +792,10 @@ function subscribe() {
 async function resolveRole(u) {
   authUser = u; me = null; students = []; presence = [];
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
-  const email = (u.email || "").toLowerCase();
-  if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) {
+  const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = [];
+  if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
+  else if (email && !email.endsWith("@" + STUDENT_DOMAIN)) { try { const a = await getDoc(doc(fs, "admins", email)); if (a.exists() && RL[a.data().role]) staffRole = a.data().role; } catch (e) { } }
+  if (staffRole) {
     role = "teacher"; sid = null; if (wantTeacher) { try { location.hash = "class"; } catch (e) { } wantTeacher = false; }
     subscribe(); render(); return;
   }
