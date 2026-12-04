@@ -546,21 +546,34 @@ const AVC = { person: ["#ff9a00", "#330000"], cat: ["#ff9a00", "#330000"], bear:
 const NPCC = [["#5b8def", "#13306b"], ["#d94f8a", "#4a0f2a"], ["#9b6bd6", "#2a1450"], ["#ef6b4a", "#4a1408"], ["#33b5c4", "#0b3a40"]];
 let myAv = AVATARS[ls.get("ai-avatar", "person")] ? ls.get("ai-avatar", "person") : "person";
 const AVSVG = (k, c) => `<svg viewBox="0 0 40 56" width="40" height="56" aria-hidden="true"><g class="bd">${AVATARS[k].d(c[0], c[1])}</g></svg>`;
+// 手機（窄螢幕）：地圖不縮小，改用鏡頭跟著角色移動
+const wMobile = () => { const w = $("walk").clientWidth || innerWidth || 1000; return w < 700; };
+function wCols(n) { return wMobile() ? -1 : Math.max(2, Math.min(5, n)); }
+// 手機：橫向走廊，攤位掛在牆上排成一排，角色在地上左右走
+const RW = { BW: 230, BH: 236, GAP: 64, M: 100, TOP: 22, FLOOR: 330, H: 362 };
+function wGeomRow(n) {
+  const w = RW.M * 2 + n * RW.BW + Math.max(0, n - 1) * RW.GAP, rects = [];
+  for (let i = 0; i < n; i++) rects.push({ x: RW.M + i * (RW.BW + RW.GAP), y: RW.TOP, w: RW.BW, h: RW.BH, r: 0, c: i });
+  return { row: true, cols: -1, rows: 1, w, h: RW.H, rects, aisles: [RW.FLOOR], cors: [RW.M / 2, w - RW.M / 2], floor: RW.FLOOR };
+}
 function wGeom(n) {
-  const cols = Math.max(2, Math.min(5, n)), rows = Math.max(1, Math.ceil(n / cols));
+  if (wMobile()) return wGeomRow(n);
+  const cols = wCols(n), rows = Math.max(1, Math.ceil(n / cols));
   const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = WL.TOP + rows * (WL.BH + WL.AISLE) + WL.BOT;
   const rects = []; for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols); rects.push({ x: WL.M + c * (WL.BW + WL.GAP), y: WL.TOP + r * (WL.BH + WL.AISLE), w: WL.BW, h: WL.BH, r, c }); }
   const aisles = []; for (let r = 0; r < rows; r++) aisles.push(WL.TOP + r * (WL.BH + WL.AISLE) + WL.BH + WL.AISLE / 2);
   const cors = [WL.M / 2]; for (let c = 1; c < cols; c++) cors.push(WL.M + c * (WL.BW + WL.GAP) - WL.GAP / 2); cors.push(w - WL.M / 2);
   return { cols, rows, w, h, rects, aisles, cors };
 }
-const front = R => ({ x: R.x + R.w / 2, y: R.y + R.h + 30 });
+const front = R => WG && WG.row ? { x: R.x + R.w / 2, y: WG.floor } : { x: R.x + R.w / 2, y: R.y + R.h + 30 };
 function blocked(x, y) {
+  if (WG && WG.row) return x < 24 || x > WG.w - 24;
   if (!WG || x < 14 || y < 20 || x > WG.w - 14 || y > WG.h - 6) return true;
   return WG.rects.some(R => x > R.x - 12 && x < R.x + R.w + 12 && y > R.y - 4 && y < R.y + R.h + 10);
 }
 const nearestOf = (arr, v) => arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, arr[0]);
 function wRoute(P, T) {
+  if (WG.row) return [{ x: T.x, y: WG.floor }];
   const ya = nearestOf(WG.aisles, P.y), yt = nearestOf(WG.aisles, T.y), pts = [];
   pts.push({ x: P.x, y: ya });
   if (ya !== yt) { const c = nearestOf(WG.cors, (P.x + T.x) / 2); pts.push({ x: c, y: ya }, { x: c, y: yt }); }
@@ -569,7 +582,7 @@ function wRoute(P, T) {
 }
 function renderWalk(bs) {
   const box = $("wFloor"); if (!box) return;
-  const sig = hallI + "|" + bs.map(b => b.g + ":" + (b.works[0]?.id || "") + ":" + b.name + ":" + (visited.has(b.g) ? 1 : 0)).join(",");
+  const sig = wCols(bs.length) + "|" + hallI + "|" + bs.map(b => b.g + ":" + (b.works[0]?.id || "") + ":" + b.name + ":" + (visited.has(b.g) ? 1 : 0)).join(",");
   if (sig !== wSig) {
     wSig = sig; wNear = null; WG = wGeom(bs.length); WG.bs = bs;
     box.style.width = WG.w + "px"; box.style.height = WG.h + "px";
@@ -577,16 +590,42 @@ function renderWalk(bs) {
       + `<div class="wdoor" style="left:${WG.w / 2 - 50}px;top:${WG.h - 22}px">入口</div>`
       + `<div class="wp me" id="wMe">${AVSVG(myAv, AVC[myAv])}<i>你</i></div>`
       + (RM() ? "" : [0, 1, 2].map(k => { const ks = Object.keys(AVATARS), kk = ks[(hallI * 3 + k * 2 + 1) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk, NPCC[(hallI + k) % NPCC.length])}</div>`; }).join(""));
-    if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y)) { W.me.x = WG.w / 2; W.me.y = WG.aisles[WG.aisles.length - 1]; W.me.path = []; wHall = hallI; }
-    W.npcs = RM() ? [] : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
-    wFit(); drawWalk(); wCheckNear();
+    if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y) || (WG.row && W.me.y !== WG.floor) || (!WG.row && W.me.y === RW.FLOOR && WG.h !== RW.H)) { W.me.x = WG.row ? RW.M / 2 + 10 : WG.w / 2; W.me.y = WG.row ? WG.floor : WG.aisles[WG.aisles.length - 1]; W.me.path = []; wHall = hallI; }
+    W.npcs = RM() ? [] : WG.row ? [0, 1, 2].map(k => ({ x: WG.w * (0.3 + k * 0.25), y: WG.floor, dir: 1, walk: false, path: [], wait: 1 + k })) : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
+    $("wChips").innerHTML = WG.row ? bs.map((b, i) => `<button type="button" class="wchip" data-wj="${i}"><b>${esc(b.code.slice(5))}</b> ${esc(b.name)}</button>`).join("") : "";
+    wFit(); drawWalk(); wCheckNear(); wCtl();
   }
   wStart();
 }
-function wFit() { const wrap = $("walk"); if (!WG || !wrap) return; wScale = Math.min(1, (wrap.clientWidth || WG.w) / WG.w); $("wFloor").style.transform = `scale(${wScale})`; $("wFloor").style.left = Math.max(0, ((wrap.clientWidth || WG.w) - WG.w * wScale) / 2) + "px"; $("wStage").style.height = WG.h * wScale + "px"; }
-window.addEventListener("resize", () => { if (page === "hall" && wMode) wFit(); });
+function wFit() {
+  const wrap = $("walk"), st = $("wStage"), fl = $("wFloor"); if (!WG || !wrap) return;
+  const vw = wrap.clientWidth || WG.w;
+  fl.classList.toggle("rowm", !!WG.row); $("wCtl").hidden = !WG.row;
+  if (WG.row) { wScale = 1; st.style.height = WG.h + "px"; fl.style.left = Math.max(0, (vw - WG.w) / 2) + "px"; wCam(); }
+  else { wScale = Math.min(1, vw / WG.w); fl.style.transform = `scale(${wScale})`; fl.style.left = Math.max(0, (vw - WG.w * wScale) / 2) + "px"; st.style.height = WG.h * wScale + "px"; }
+}
+function wCam() {
+  if (!WG || !WG.row) return; const vw = $("wStage").clientWidth;
+  const cx = Math.max(0, Math.min(W.me.x - vw / 2, WG.w - vw));
+  $("wFloor").style.transform = `translateX(${-Math.round(cx)}px)`;
+}
+// 手機操作列：攤位快速跳轉、上一攤／逛這攤／下一攤
+function wCurIdx() { if (wNear >= 0) return wNear; let bi = 0, bd = 1e9; WG.rects.forEach((R, i) => { const d = Math.abs(front(R).x - W.me.x); if (d < bd) { bd = d; bi = i; } }); return bi; }
+function wGoTo(i) { if (!WG || i < 0 || i >= WG.rects.length) return; const f = front(WG.rects[i]); W.me.sp = Math.max(260, Math.abs(f.x - W.me.x) / 1.1); W.me.path = wRoute(W.me, f); wOpenAfter = null; wStart(); }
+function wCtl() {
+  if (!WG || !WG.row) return; const n = WG.bs.length, i = wNear;
+  $("wGo").disabled = !(i >= 0); $("wGo").textContent = i >= 0 ? `逛 ${WG.bs[i].code} 這攤` : "走到攤位前";
+  const ci = wCurIdx(); $("wPrev").disabled = n < 2 || (ci <= 0 && i >= 0) ; $("wNext").disabled = n < 2 || (ci >= n - 1 && i >= 0);
+  $("wProg").textContent = `已逛 ${WG.bs.filter(b => visited.has(b.g)).length} / ${n} 攤`;
+  const chips = $("wChips"); chips.querySelectorAll("[data-wj]").forEach(c => { const on = +c.dataset.wj === i; c.classList.toggle("on", on); if (on) c.scrollIntoView({ block: "nearest", inline: "center", behavior: RM() ? "auto" : "smooth" }); });
+}
+$("wPrev").onclick = () => { const ci = wCurIdx(); wGoTo(wNear >= 0 ? ci - 1 : (front(WG.rects[ci]).x < W.me.x ? ci : ci - 1)); };
+$("wNext").onclick = () => { const ci = wCurIdx(); wGoTo(wNear >= 0 ? ci + 1 : (front(WG.rects[ci]).x > W.me.x ? ci : ci + 1)); };
+$("wGo").onclick = () => { if (wNear >= 0) wShow(wNear, true); };
+$("wChips").onclick = e => { const c = e.target.closest("[data-wj]"); if (c) wGoTo(+c.dataset.wj); };
+window.addEventListener("resize", () => { if (page === "hall" && wMode) { if (lastHalls && WG && wCols(WG.bs.length) !== WG.cols) renderHall(); else wFit(); } });
 function place(el, p) { if (!el) return; el.style.left = (p.x - 20) + "px"; el.style.top = (p.y - 54) + "px"; el.style.zIndex = Math.round(p.y + 20) + (el.id === "wMe" ? 1 : 0); el.classList.toggle("walking", !!p.walk); el.classList.toggle("flip", p.dir < 0); }
-function drawWalk() { place($("wMe"), W.me); W.npcs.forEach((n, k) => place($("wFloor").querySelector(`[data-npc="${k}"]`), n)); }
+function drawWalk() { place($("wMe"), W.me); wCam(); W.npcs.forEach((n, k) => place($("wFloor").querySelector(`[data-npc="${k}"]`), n)); }
 function stepToward(p, dt, sp) {
   const t = p.path[0]; if (!t) { p.walk = false; return true; }
   const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy), s = sp * dt;
@@ -599,13 +638,13 @@ function wTick(ts) {
   const dt = Math.min(0.05, (ts - (wLast || ts)) / 1000); wLast = ts;
   const m = W.me; let vx = 0, vy = 0;
   if (WK.has("ArrowLeft") || WK.has("a")) vx -= 1; if (WK.has("ArrowRight") || WK.has("d")) vx += 1;
-  if (WK.has("ArrowUp") || WK.has("w")) vy -= 1; if (WK.has("ArrowDown") || WK.has("s")) vy += 1;
+  if (!WG.row) { if (WK.has("ArrowUp") || WK.has("w")) vy -= 1; if (WK.has("ArrowDown") || WK.has("s")) vy += 1; }
   if (vx || vy) {
     m.path = []; wOpenAfter = null; const k = 200 * dt / Math.hypot(vx, vy);
     const nx = m.x + vx * k, ny = m.y + vy * k;
     if (!blocked(nx, m.y)) m.x = nx; if (!blocked(m.x, ny)) m.y = ny;
     if (vx) m.dir = vx < 0 ? -1 : 1; m.walk = true;
-  } else if (m.path.length) { if (stepToward(m, dt, 230) && wOpenAfter != null) { const i = wOpenAfter; wOpenAfter = null; m.walk = false; wShow(i, true); } }
+  } else if (m.path.length) { if (stepToward(m, dt, m.sp || 230) && wOpenAfter != null) { const i = wOpenAfter; wOpenAfter = null; m.walk = false; wShow(i, true); } }
   else m.walk = false;
   for (const n of W.npcs) {
     if (n.path.length) { if (stepToward(n, dt, 70)) n.wait = 1.5 + Math.random() * 3; }
@@ -618,8 +657,9 @@ function wStart() { if (!wRaf && page === "hall" && wMode && !$("walk").hidden) 
 // 走到攤位前：顯示作品
 function wCheckNear() {
   if (!WG) return; const m = W.me; let best = -1, bd = 70;
-  WG.rects.forEach((R, i) => { const f = front(R), d = Math.hypot(f.x - m.x, (f.y - m.y) * 1.3); if (d < bd) { bd = d; best = i; } });
-  if (best === wNear) return; wNear = best;
+  if (WG.row) bd = RW.BW / 2 + RW.GAP / 2;
+  WG.rects.forEach((R, i) => { const f = front(R), d = WG.row ? Math.abs(f.x - m.x) : Math.hypot(f.x - m.x, (f.y - m.y) * 1.3); if (d < bd) { bd = d; best = i; } });
+  if (best === wNear) return; wNear = best; wCtl();
   $("wFloor").querySelectorAll(".wb").forEach(b => b.classList.toggle("near", +b.dataset.wb === best));
   wShow(best, false);
 }
@@ -632,6 +672,7 @@ function wShow(i, open) {
     ${b.intro ? `<p style="margin:6px 0">${esc(b.intro)}</p>` : ""}
     <div class="wcw">${ws.map(w => `<figure><img src="${esc(w.thumb)}" alt="${esc(w.t)}"><figcaption>${esc(w.t)} <span class="tchip">${yOf(w.at)}</span><small> · ${cs(w)} 則點評</small></figcaption></figure>`).join("") || `<p class="note">這個攤位還沒有作品。</p>`}</div>`;
   if (!visited.has(b.g)) { visited.add(b.g); ls.set("ai-visited", [...visited]); }
+  wCtl();
   if (open) openBooth(b.k);
 }
 $("wCard").onclick = e => { const b = e.target.closest("[data-wopen]"); if (b) openBooth(b.dataset.wopen); };

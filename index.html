@@ -98,6 +98,15 @@ details summary{cursor:pointer;color:var(--sel)}
 #hallGuestW[hidden]{display:none!important}
 /* 漫步逛展 */
 .walk{display:grid;gap:14px}
+.wfloor.rowm{background:linear-gradient(to bottom,light-dark(#fff6ea,#2b120a) 0,light-dark(#fff6ea,#2b120a) 272px,var(--aidk) 272px,var(--aidk) 280px,light-dark(#e9d6c2,#3a1a0c) 280px);background-size:auto;cursor:pointer}
+.wfloor.rowm .wb{box-shadow:0 14px 0 #0002;border-bottom-width:6px}
+.wfloor.rowm .wb .wl{font-size:14px;padding:6px 8px}
+.wfloor.rowm .wp{transform:scale(1.25);transform-origin:50% 100%}
+.wctl{display:grid;gap:10px}.wctl[hidden]{display:none}
+.wchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding:2px 2px 6px;-webkit-overflow-scrolling:touch}
+.wchip{flex:none;scroll-snap-align:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+.wchip b{color:var(--sel)}.wchip.on{background:var(--ai);border-color:var(--ai);color:var(--aidk)}.wchip.on b{color:var(--aidk)}
+.wnav{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}.wnav .btn{padding:0 8px;font-weight:700}
 .termbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px;padding:12px 16px;border-radius:10px;background:var(--board);border:1px solid var(--line)}
 .termbar label{display:flex;align-items:center;gap:8px;font-weight:700}
 .termbar[hidden],#termNewF[hidden]{display:none!important}
@@ -429,10 +438,16 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
       <div class="row"><span id="visited" class="note" style="margin:0"></span><button class="btn a" id="myBtn" hidden>佈置我的攤位</button></div>
     </div>
     <div class="warn" id="hallWarn" hidden></div>
-    <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">方向鍵或 WASD 移動小人，走到攤位前就會看到作品；手機或滑鼠點地板就會走過去。</span></div>
+    <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">電腦用方向鍵或 WASD 移動角色；手機用下方的「上一攤／下一攤」或直接點地板。走到攤位前就會看到作品。</span></div>
     <div id="walk" class="walk" hidden>
       <div class="row" style="gap:8px"><span class="note" style="margin:0">選擇你的角色</span><div id="avPick" class="avpick"></div></div>
-      <div id="wStage" class="wstage"><div id="wFloor" class="wfloor"></div></div>
+      <div id="wStage" class="wstage"><div id="wFloor" class="wfloor"></div>
+      </div>
+      <div id="wCtl" class="wctl" hidden>
+        <div class="row" style="justify-content:space-between"><strong>快速前往攤位</strong><span class="note" id="wProg" style="margin:0"></span></div>
+        <div class="wchips" id="wChips"></div>
+        <div class="wnav"><button type="button" class="btn" id="wPrev">◀ 上一攤</button><button type="button" class="btn p" id="wGo" disabled>走到攤位前</button><button type="button" class="btn" id="wNext">下一攤 ▶</button></div>
+      </div>
       <div id="wCard" class="wcard art" hidden aria-live="polite"></div>
     </div>
     <div class="floor" id="floor"></div>
