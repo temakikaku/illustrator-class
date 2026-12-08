@@ -12,9 +12,9 @@ const pad = n => String(n).padStart(2, "0");
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const dt = ms => { if (!ms) return ""; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const starTxt = n => "★".repeat(n) + "☆".repeat(5 - n);
-const KC = { "講解": "", "Wordwall": "w", "表單": "f", "實作": "h", "規劃表": "w" };
+const KC = { "講解": "", "Wordwall": "w", "表單": "f", "實作": "h", "規劃表": "w", "文字雲": "c", "配對": "m" };
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const cleanActs = l => Array.isArray(l) ? l.slice(0, 30).map((a, i) => ({ id: /^[\w-]{1,40}$/.test(a.id || "") ? a.id : "x" + i, t: str(a.t, 40) || "未命名活動", k: KC[a.k] !== undefined ? a.k : "講解", d: str(a.d, 300), u: safeUrl(a.u), l: /^[\w-]{1,40}$/.test(a.l || "") ? a.l : "", m: Math.max(1, Math.min(120, Math.round(+a.m) || 5)) })) : [];
+const cleanActs = l => Array.isArray(l) ? l.slice(0, 30).map((a, i) => ({ id: /^[\w-]{1,40}$/.test(a.id || "") ? a.id : "x" + i, t: str(a.t, 40) || "未命名活動", k: KC[a.k] !== undefined ? a.k : "講解", d: str(a.d, 300), u: safeUrl(a.u), l: /^[\w-]{1,40}$/.test(a.l || "") ? a.l : "", m: Math.max(1, Math.min(120, Math.round(+a.m) || 5)), ...(a.k === "配對" ? { p: cleanPairs(a.p) } : {}) })) : [];
 const sidEmail = sid => sid.toLowerCase() + "@" + STUDENT_DOMAIN;
 
 /* ---------- 狀態 ---------- */
@@ -46,16 +46,154 @@ function setConn(on, t) { $("cdot").classList.toggle("on", on); $("ctext").textC
 /* ---------- 課堂畫面 ---------- */
 function renderStage() {
   const a = cur(), u = safeUrl(a.u), ms = remainMs();
-  $("stage").innerHTML = `<span class="kind ${KC[a.k] || ""}">${acts.length ? `第 ${S.idx + 1} 關 · ` : ""}${esc(a.k)}</span>
+  const wcKeep = $("wcWrap"), mgKeep = $("mgWrap"), hadFocus = document.activeElement && document.activeElement.id === "wcIn";
+  const html = `<span class="kind ${KC[a.k] || ""}">${acts.length ? `第 ${S.idx + 1} 關 · ` : ""}${esc(a.k)}</span>
    <h3>${esc(a.t)}</h3><p>${esc(a.d)}</p>
-   ${acts.length ? `<div class="timer${ms < 60000 && ms > 0 ? " low" : ""}" id="tm">${fmt(ms)}</div><div class="paused" id="ps"></div>` : ""}
+   ${acts.length ? `<div class="timer${a.k === "文字雲" || a.k === "配對" ? " sm" : ""}" id="tm"></div><div class="paused" id="ps"></div>` : ""}
    <div style="margin-top:14px">${a.k === "規劃表" ? (a.l && allLessons.some(x => x.id === a.l) ? `<a class="go" href="#plan-${esc(a.l)}">開啟規劃表</a>` : `<span class="nolink">老師尚未指定規劃表</span>`) : u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener">開啟${a.k === "Wordwall" ? "遊戲" : a.k === "表單" ? "表單" : "連結"}</a>` : (a.k === "Wordwall" || a.k === "表單" ? `<span class="nolink">老師尚未設定連結</span>` : "")}</div>`;
+  // 內容沒變就不重畫，避免學生點擊時按鈕被換掉（點了沒反應）
+  if ($("stage")._h === html) { if (a.k === "配對") renderMatch(); if (a.k === "文字雲") renderCloud(); tick(); return; }
+  $("stage").innerHTML = html; $("stage")._h = html;
+  if (a.k === "配對" && acts.length) { $("stage").append(mgKeep && mgKeep.dataset.act === a.id ? mgKeep : Object.assign(document.createElement("div"), { className: "mgwrap", id: "mgWrap" })); $("mgWrap").dataset.act = a.id; renderMatch(); }
+  if (a.k === "文字雲" && acts.length) { $("stage").append(wcKeep && wcKeep.dataset.act === a.id ? wcKeep : Object.assign(document.createElement("div"), { className: "wcwrap", id: "wcWrap" })); wcLast = ""; renderCloud(); if (hadFocus && $("wcIn")) $("wcIn").focus(); }
   tick();
 }
+/* ---------- 配對遊戲 ---------- */
+let matches = [], mg = null, mgOpen = new Set(); // mg：目前這一局 { act, left, right, done:Set, sel, miss, t0, ms, end }
+const parsePairs = txt => String(txt || "").split(/\r?\n/).map(l => { l = l.trim(); if (!l) return null; let p = l.includes("\t") ? l.split("\t") : /[=＝]/.test(l) ? l.split(/\s*[=＝]\s*/) : l.split(/\s*[,，]\s*/); p = p.map(x => x.trim()).filter(Boolean); return p.length >= 2 ? { a: str(p[0], 40), b: str(p[1], 40) } : null; }).filter(Boolean).slice(0, 20);
+const cleanPairs = p => Array.isArray(p) ? p.filter(x => x && typeof x === "object").map(x => ({ a: str(x.a, 40).trim(), b: str(x.b, 40).trim() })).filter(x => x.a && x.b).slice(0, 20) : [];
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtT = ms => { const s = Math.max(0, ms) / 1000; return Math.floor(s / 60) + ":" + pad(Math.floor(s % 60)) + "." + Math.floor((s * 10) % 10); };
+const mgScore = r => r && r.n ? Math.round(100 * r.n / (r.n + r.miss)) : 0;
+const mgBetter = (a, b) => !b || a.miss < b.miss || (a.miss === b.miss && a.ms < b.ms);
+const mgHist = (m, n) => `<ol class="mghl">${m.h.map(y => `<li>${mgScore({ n, miss: y.miss })}% · 錯 ${y.miss} · ${fmtT(y.ms)} <small>${dt(y.at)}</small></li>`).join("")}</ol>`;
+function mgBoardRank(rank) {
+  if (!rank.length) return "";
+  const me_ = rank.findIndex(m => m.sid === sid), show = rank.map((m, i) => [m, i]).filter(([m, i]) => i < 10 || i === me_);
+  return `<div class="mgrank"><div class="mgrh">全班排名 <small>共 ${rank.length} 人完成 · 只顯示暱稱</small></div><ol>${show.map(([m, i]) => `${i === me_ && i >= 10 ? `<li class="gap">⋯</li>` : ""}<li class="${i === me_ ? "me" : ""}"><span class="r">${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span><span class="nm">${esc(m.nick || "匿名同學")}${i === me_ ? " <b>（我）</b>" : ""}</span><span>${mgScore(m)}%</span><span>錯 ${m.miss}</span><span>${fmtT(m.ms)}</span></li>`).join("")}</ol></div>`;
+}
+const mgRank = aid => matches.filter(m => m.act === aid && m.n).sort((a, b) => a.miss - b.miss || a.ms - b.ms);
+function mgBoard() {
+  const sel = mg.sel;
+  return `<div class="mgtop"><span>配對 <b>${mg.done.size}</b> / ${mg.left.length}</span><span>錯誤 <b id="mgMiss">${mg.miss}</b> 次</span><span>用時 <b id="mgT">${fmtT(Date.now() - mg.t0)}</b></span></div>
+   <div class="mgboard">${["left", "right"].map(side => `<div class="mgcol">${mg[side].map(i => `<button type="button" class="mgc${mg.done.has(i) ? " ok" : ""}${sel && sel.side === side && sel.i === i ? " on" : ""}" data-mg="${side}:${i}"${mg.done.has(i) ? " disabled" : ""}>${esc(mg.pairs[i][side === "left" ? "a" : "b"])}</button>`).join("")}</div>`).join("")}</div>`;
+}
+const mgSet = (box, html) => { if (box && box._h !== html) { box.innerHTML = html; box._h = html; } };
+function renderMatch() {
+  const box = $("mgWrap"), a = cur(); if (!box || a.k !== "配對") return;
+  const pairs = cleanPairs(a.p);
+  if (!pairs.length) { mgSet(box, `<p class="note">老師還沒輸入配對題目。</p>`); return; }
+  const rank = mgRank(a.id), pos = new Map(rank.map((m, i) => [m.sid, i + 1]));
+  if (role === "teacher") {
+    const name = s => { const x = allStudents.find(y => y.sid === s); return x ? x.name : ""; }, cls = s => { const x = allStudents.find(y => y.sid === s); return x ? x.cls : ""; };
+    mgSet(box, `<div class="row" style="justify-content:space-between;margin:0"><span class="note" style="margin:0">共 ${pairs.length} 組 · 已完成 <b>${rank.length}</b> 人</span><span class="row"><button class="btn" type="button" id="mgCsv">複製全部成績 CSV</button><button class="btn" type="button" id="mgClr">清空成績</button></span></div>
+      ${rank.length ? `<div class="scroll"><table class="mgt"><thead><tr><th>名次</th><th>姓名</th><th>班級</th><th>最佳正確率</th><th>錯誤</th><th>最佳用時</th><th>每次成績</th></tr></thead><tbody>${rank.map((m, i, _, n = m.n) => `<tr${i < 3 ? ` class="top${i + 1}"` : ""}><td>${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td><td>${esc(name(m.sid) || m.sid)}${m.nick ? `<br><small class="note">${esc(m.nick)}</small>` : ""}</td><td>${esc(cls(m.sid))}</td><td>${mgScore(m)}%</td><td>${m.miss}</td><td>${fmtT(m.ms)}</td><td>${m.h.length > 1 ? `<details class="mgh" data-mgh="${esc(m.sid)}"${mgOpen.has(m.sid) ? " open" : ""}><summary>${m.tries} 次</summary>${mgHist(m, n)}</details>` : `${m.tries} 次`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="text-align:center;margin:24px 0">還沒有人完成。學生完成後成績會即時出現在這裡。</p>`}
+      <details class="mgprev"><summary>查看題目（${pairs.length} 組）</summary><ol>${pairs.map(p => `<li>${esc(p.a)} ↔ ${esc(p.b)}</li>`).join("")}</ol></details>`);
+    return;
+  }
+  if (role !== "student" || !sid) { mgSet(box, ""); return; }
+  const mine = matches.find(m => m.act === a.id && m.sid === sid);
+  if (mg && mg.act === a.id && !mg.end) { if (!box.querySelector(".mgboard")) mgSet(box, mgBoard()); return; }
+  const last = mg && mg.act === a.id && mg.end ? mg : null;
+  mgSet(box, `${last ? `<div class="mgres"><div class="big">🎉 完成！</div><div class="mgnums"><span><b>${mgScore(last)}%</b>正確率</span><span><b>${last.miss}</b>錯誤</span><span><b>${fmtT(last.ms)}</b>用時</span></div>${last.saveErr ? `<p class="warn">成績沒有存到，請檢查網路後再玩一次。</p>` : ""}</div>` : `<p style="margin:0">把左邊和右邊相同意思的卡片配成一對：先點左邊，再點右邊。按「開始」後才開始計時。</p>`}
+    ${last || (mine && mine.n) ? mgBoardRank(rank) : ""}
+    ${mine && mine.n ? `<p class="note" style="margin:0">我的最佳成績：正確率 ${mgScore(mine)}%，錯誤 ${mine.miss} 次，用時 ${fmtT(mine.ms)}${pos.get(sid) ? `，目前第 <b>${pos.get(sid)}</b> 名（共 ${rank.length} 人完成）` : ""}。</p>${mine.h.length ? `<details class="mgh"${mine.h.length <= 5 ? " open" : ""}><summary>我的每次成績（${mine.tries} 次）</summary>${mgHist(mine, mine.n)}</details>` : ""}` : ""}
+    <div><button class="btn p big" type="button" id="mgGo">${last || (mine && mine.n) ? "再玩一次" : "開始"}</button></div>`);
+}
+function mgStart() {
+  const a = cur(), pairs = cleanPairs(a.p); if (!pairs.length) return;
+  const idx = pairs.map((_, i) => i);
+  mg = { act: a.id, pairs, left: shuf(idx), right: shuf(idx), done: new Set(), sel: null, miss: 0, t0: Date.now(), ms: 0, end: false };
+  mgSet($("mgWrap"), mgBoard());
+}
+async function mgFinish() {
+  mg.end = true; mg.ms = Date.now() - mg.t0; mg.n = mg.pairs.length;
+  const a = cur(), mine = matches.find(m => m.act === a.id && m.sid === sid), r = { n: mg.n, miss: Math.min(9999, mg.miss), ms: Math.min(3600000, Math.round(mg.ms)) };
+  const best = mine && mine.n && !mgBetter(r, mine) ? { n: mine.n, miss: mine.miss, ms: mine.ms } : r;
+  renderMatch();
+  const h = ((mine && mine.h) || []).concat({ miss: r.miss, ms: r.ms, at: Date.now() }).slice(-50);
+  try { await setDoc(doc(fs, "matches", a.id + "__" + sid), { act: a.id, sid, nick: str((me && me.nick) || "", 20), ...best, tries: Math.min(999, ((mine && mine.tries) || 0) + 1), h, at: Date.now() }); }
+  catch (e) { mg.saveErr = true; renderMatch(); }
+}
+document.addEventListener("click", e => {
+  if (!(e.target instanceof Element)) return;
+  if (e.target.closest("#mgGo")) { mgStart(); return; }
+  const c = e.target.closest("[data-mg]");
+  if (c && mg && !mg.end) {
+    const [side, i] = c.dataset.mg.split(":"), n = +i; if (mg.done.has(n)) return;
+    if (!mg.sel || mg.sel.side === side) { mg.sel = mg.sel && mg.sel.side === side && mg.sel.i === n ? null : { side, i: n }; }
+    else if (mg.sel.i === n) { mg.done.add(n); mg.sel = null; }
+    else { mg.miss++; const other = $("mgWrap").querySelector(`[data-mg="${mg.sel.side}:${mg.sel.i}"]`); mg.sel = null; mgSet($("mgWrap"), mgBoard()); [c.dataset.mg, other && other.dataset.mg].forEach(k => { const b = k && $("mgWrap").querySelector(`[data-mg="${k}"]`); if (b) b.classList.add("bad"); }); return; }
+    mgSet($("mgWrap"), mgBoard());
+    if (mg.done.size === mg.pairs.length) mgFinish();
+    return;
+  }
+  if (e.target.id === "mgClr") { const b = e.target; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定清空？"; return; } const a = cur(); matches.filter(m => m.act === a.id).forEach(m => deleteDoc(doc(fs, "matches", m.id)).catch(() => { })); return; }
+  if (e.target.id === "mgCsv") {
+    const a = cur(), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"', st = s => allStudents.find(y => y.sid === s) || {};
+    const lines = [["名次", "學號", "姓名", "班級", "第幾次", "正確率", "錯誤次數", "用時（秒）", "時間", "是否最佳"].map(q).join(",")].concat(mgRank(a.id).flatMap((m, i) => (m.h.length ? m.h : [{ miss: m.miss, ms: m.ms, at: 0 }]).map((y, j) => [i + 1, m.sid, st(m.sid).name, st(m.sid).cls, j + 1, mgScore({ n: m.n, miss: y.miss }) + "%", y.miss, (y.ms / 1000).toFixed(1), y.at ? dt(y.at) : "", y.miss === m.miss && y.ms === m.ms ? "是" : ""].map(q).join(","))));
+    navigator.clipboard.writeText(lines.join("\n")).then(() => { e.target.textContent = "已複製"; }, () => { e.target.textContent = "複製失敗"; });
+  }
+});
+
+/* ---------- 文字雲 ---------- */
+let clouds = [], wcSeen = [new Set(), new Set()], wcLast = "";
+const WCC = ["#ff9a00", "var(--ink)", "#a34f00", "#7a4cd9", "#1a7f4a", "#d94f8a", "#2a8fa0", "#c0392b"];
+const normW = w => String(w || "").trim().replace(/\s+/g, " ").slice(0, 20);
+const wKey = w => w.toLowerCase();
+function cloudCounts(aid) {
+  const m = new Map();
+  for (const c of clouds.filter(c => c.act === aid)) for (const w of c.words) { const k = wKey(w); const e = m.get(k) || { w, n: 0 }; e.n++; m.set(k, e); }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.w.localeCompare(b.w, "zh-Hant"));
+}
+function cloudHTML(aid, big) {
+  const list = cloudCounts(aid).slice(0, 80); if (!list.length) return `<p class="note" style="text-align:center;margin:30px 0">還沒有人送出關鍵字，等大家輸入後會即時出現在這裡。</p>`;
+  const max = list[0].n, min = list[list.length - 1].n, out = [];
+  list.forEach((e, i) => { if (i % 2) out.push(e); else out.unshift(e); }); // 大的字在中間
+  const h = s => { let x = 0; for (const c of s) x = (x * 31 + c.codePointAt(0)) >>> 0; return x; };
+  const seen = wcSeen[big ? 1 : 0], now = new Set(out.map(e => wKey(e.w))); wcSeen[big ? 1 : 0] = now;
+  return `<div class="wcloud${big ? " big" : ""}">${out.map(e => { const t = max === min ? 0.6 : (e.n - min) / (max - min); const fs = Math.round((big ? 22 : 15) + Math.pow(t, 0.8) * (big ? 82 : 42)); const k = h(e.w); return `<span${seen.has(wKey(e.w)) ? "" : ` class="nw"`} style="font-size:${fs}px;color:${WCC[k % WCC.length]};font-weight:${t > 0.5 ? 900 : t > 0.2 ? 700 : 500}${k % 7 === 0 && !big ? ";writing-mode:vertical-rl" : ""}" title="${esc(e.w)}：${e.n} 人">${esc(e.w)}</span>`; }).join("")}</div>`;
+}
+function renderCloud() {
+  const box = $("wcWrap"), a = cur(); if (!box || a.k !== "文字雲") return;
+  const mine = role === "student" && sid ? clouds.find(c => c.act === a.id && c.sid === sid) : null, mw = mine ? mine.words : [];
+  const people = clouds.filter(c => c.act === a.id && c.words.length).length;
+  // 外框只建一次，之後只更新內容，避免打字（尤其是注音輸入）時被打斷
+  if (box.dataset.act !== a.id || box.dataset.role !== String(role)) {
+    box.dataset.act = a.id; box.dataset.role = String(role);
+    box.innerHTML = `<div id="wcCloud"></div>
+      <div class="row" style="justify-content:space-between;margin:0"><span class="note" style="margin:0" id="wcPpl"></span>${role === "teacher" ? `<span class="row"><button class="btn" type="button" id="wcFull">全螢幕投影</button><button class="btn" type="button" id="wcClr">清空</button></span>` : ""}</div>
+      ${role === "student" ? `<form class="wcform" id="wcF"><input id="wcIn" maxlength="20" autocomplete="off" aria-label="輸入關鍵字"><button class="btn p" type="submit" id="wcGo">送出</button></form><div class="wcmine" id="wcMine"></div>` : ""}`;
+  }
+  if ($("wcIn")) { const full = mw.length >= 3; $("wcIn").disabled = full; $("wcGo").disabled = full; $("wcIn").placeholder = full ? "最多 3 個，可先刪掉再輸入" : "輸入一個關鍵字，按送出"; }
+  if ($("wcMine")) $("wcMine").innerHTML = mw.length ? `我送出的：${mw.map((w, i) => `<span class="chip">${esc(w)} <button type="button" class="lnk" data-wcx="${i}" aria-label="刪除 ${esc(w)}">✕</button></span>`).join(" ")}` : `每人最多 3 個關鍵字。`;
+  $("wcPpl").textContent = `${people} 人參與`;
+  const sig = a.id + "#" + cloudCounts(a.id).map(e => e.w + e.n).join("|");
+  if (sig !== wcLast) { wcLast = sig; $("wcCloud").innerHTML = cloudHTML(a.id); if ($("wcFS") && !$("wcFS").hidden) $("wcFSc").innerHTML = cloudHTML(a.id, true); }
+}
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "wcF") return; e.preventDefault();
+  const a = cur(), w = normW($("wcIn").value); if (!w || !sid) return;
+  const mine = clouds.find(c => c.act === a.id && c.sid === sid), words = mine ? mine.words.slice() : [];
+  if (words.length >= 3) return; if (!words.some(x => wKey(x) === wKey(w))) words.push(w);
+  $("wcIn").value = "";
+  try { await setDoc(doc(fs, "clouds", a.id + "__" + sid), { act: a.id, sid, words, at: Date.now() }); } catch (err) { $("wcIn").value = w; $("wcIn").placeholder = "沒有送出，請檢查網路"; }
+});
+document.addEventListener("click", e => {
+  const x = e.target.closest("[data-wcx]"), a = cur();
+  if (x && sid) { const mine = clouds.find(c => c.act === a.id && c.sid === sid); if (!mine) return; const words = mine.words.filter((_, i) => i !== +x.dataset.wcx); setDoc(doc(fs, "clouds", a.id + "__" + sid), { act: a.id, sid, words, at: Date.now() }).catch(() => { }); return; }
+  if (e.target.id === "wcFull") { $("wcFS").hidden = false; $("wcFSt").textContent = a.t; $("wcFSc").innerHTML = cloudHTML(a.id, true); try { $("wcFS").requestFullscreen && $("wcFS").requestFullscreen().catch(() => { }); } catch (err) { } return; }
+  if (e.target.id === "wcFSx") { $("wcFS").hidden = true; try { document.fullscreenElement && document.exitFullscreen(); } catch (err) { } return; }
+  if (e.target.id === "wcClr") { const b = e.target; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定清空？"; return; } clouds.filter(c => c.act === a.id).forEach(c => deleteDoc(doc(fs, "clouds", c.id)).catch(() => { })); }
+});
+document.addEventListener("toggle", e => { const d = e.target; if (d instanceof Element && d.dataset && d.dataset.mgh) d.open ? mgOpen.add(d.dataset.mgh) : mgOpen.delete(d.dataset.mgh); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("wcFS") && !$("wcFS").hidden) $("wcFS").hidden = true; });
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && $("wcFS")) $("wcFS").hidden = true; });
 function tick() {
   const t = $("tm"); if (!t) return; const ms = remainMs();
   t.textContent = fmt(ms); t.classList.toggle("low", ms < 60000 && ms > 0);
   $("ps").textContent = ms === 0 ? "時間到！" : S.running ? "倒數進行中" : "等待老師開始";
+  if (mg && !mg.end && $("mgT")) $("mgT").textContent = fmtT(Date.now() - mg.t0);
 }
 setInterval(tick, 250);
 
@@ -336,17 +474,20 @@ function openEd(i) {
   $("dlgT").textContent = i >= 0 ? "編輯活動" : "新增活動";
   $("eT").value = a.t; $("eK").value = a.k; $("eD").value = a.d; $("eU").value = a.u; $("eM").value = a.m; $("eDel").hidden = i < 0;
   $("eL").innerHTML = lessons.map(l => `<option value="${esc(l.id)}"${l.id === a.l ? " selected" : ""}>第 ${lessonNo(l)} 堂　${esc(l.title)}</option>`).join("") || `<option value="">（請先到「作業規劃 → 課次與題目」新增課次）</option>`;
-  $("eLwrap").hidden = a.k !== "規劃表"; dlg.showModal();
+  $("eLwrap").hidden = a.k !== "規劃表"; $("ePwrap").hidden = a.k !== "配對"; $("eP").value = cleanPairs(a.p).map(x => x.a + "\t" + x.b).join("\n"); pairPrev(); dlg.showModal();
 }
 $("add").onclick = () => openEd(-1);
 $("acts").onclick = e => { const g = e.target.closest("[data-go]"), d = e.target.closest("[data-ed]"); if (g) setStage(+g.dataset.go); if (d) openEd(+d.dataset.ed); };
 $("eCancel").onclick = () => dlg.close();
-$("eK").onchange = e => { $("eLwrap").hidden = e.target.value !== "規劃表"; };
+function pairPrev() { const n = parsePairs($("eP").value).length; $("ePn").textContent = n ? `已讀到 ${n} 組${n >= 20 ? "（最多 20 組）" : ""}` : "還沒有讀到配對，每行要有左右兩邊。"; }
+$("eP").oninput = pairPrev;
+$("eK").onchange = e => { $("eLwrap").hidden = e.target.value !== "規劃表"; $("ePwrap").hidden = e.target.value !== "配對"; $("eD").placeholder = e.target.value === "文字雲" ? "寫下要問學生的問題，例如：說到台南，你想到什麼？" : ""; };
 $("eDel").onclick = () => { acts.splice(edI, 1); if (S.idx >= acts.length) S.idx = Math.max(0, acts.length - 1); saveActs(); dlg.close(); render(); writeState(); };
 $("ef").onsubmit = e => {
   e.preventDefault(); const u = $("eU").value.trim();
   if (u && !safeUrl(u)) { $("eU").setCustomValidity("請輸入 https 開頭的網址"); $("eU").reportValidity(); return; } $("eU").setCustomValidity("");
   const a = { id: edI >= 0 ? acts[edI].id : newId(), t: $("eT").value.trim() || "未命名活動", k: $("eK").value, d: $("eD").value.trim(), u, l: $("eK").value === "規劃表" ? $("eL").value : "", m: Math.max(1, Math.min(120, Math.round(+$("eM").value || 5))) };
+  if (a.k === "配對") { a.p = parsePairs($("eP").value); if (a.p.length < 2) { $("eP").setCustomValidity("至少要有 2 組配對"); $("eP").reportValidity(); return; } } $("eP").setCustomValidity("");
   const wasEmpty = !acts.length;
   if (edI >= 0) acts[edI] = a; else acts.push(a);
   saveActs(); if ((edI === S.idx || wasEmpty) && !S.running) S.remain = cur().m * 60000;
@@ -1011,7 +1152,7 @@ let qLesson = null;
 function saveLesson(l) { return setDoc(doc(fs, "lessons", l.id), { term: tOf(l), o: l.o, title: l.title, date: l.date, brief: l.brief, open: l.open, fields: l.fields }); }
 function renderLessonsAdmin() {
   const can = canManage();
-  $("lAdd").hidden = !can; $("qAdd").hidden = !can; $("qCopy").hidden = !can; $("qTpl").hidden = !can;
+  $("lAdd").hidden = !can; $("qAdd").hidden = !can; $("qCopy").hidden = !can; $("qTpl").hidden = !can; $("lBulk").hidden = !can; $("lCopyT").hidden = !can; $("qBulk").hidden = !can;
   if (!qLesson || !lessons.some(l => l.id === qLesson)) qLesson = (lessons[lessons.length - 1] || {}).id || null;
   $("lList").innerHTML = lessons.map((l, i) => `<li class="${l.id === qLesson ? "cur" : ""}"><span class="n">${i + 1}</span><div><div>${esc(l.title)}</div><div class="meta">${esc(l.date || "未設日期")} · ${l.open ? "開放規劃" : "尚未開放"} · ${l.fields.length} 題</div></div><div class="row">${can ? `<button class="btn" data-lu="${i}" aria-label="上移">▲</button><button class="btn" data-ld="${i}" aria-label="下移">▼</button>` : ""}<button class="btn" data-lq="${esc(l.id)}">題目</button>${can ? `<button class="btn" data-le="${esc(l.id)}">編輯</button>` : ""}</div></li>`).join("") || `<li style="display:block;color:var(--mut)">還沒有課次，按「新增課次」開始。</li>`;
   const l = lessons.find(x => x.id === qLesson);
@@ -1026,6 +1167,7 @@ function renderLessonsAdmin() {
 }
 function renderEdBox() {
   const box = $("edBox");
+  if (bk && !lEd && !qEd) return renderBulk();
   if (lEd) {
     const l = lEd.id ? lessons.find(x => x.id === lEd.id) : null, v = l || { title: "", date: "", brief: "", open: false };
     box.innerHTML = `<h2>${l ? "編輯課次" : "新增課次"}</h2><form class="ctl" id="lF"><label>課次名稱<input id="lT" maxlength="60" required value="${esc(v.title)}" placeholder="例如：吉祥物設計"></label><label>日期<input id="lD" maxlength="20" value="${esc(v.date)}" placeholder="例如：12/10"></label><label>作業說明<textarea id="lB" maxlength="2000">${esc(v.brief)}</textarea></label><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lO" style="width:auto;min-height:0"${v.open ? " checked" : ""}>開放學生填寫規劃</label>
@@ -1062,7 +1204,7 @@ function renderEdBox() {
   }
   box.innerHTML = `<p class="note">${canManage() ? "在左邊按課次的「編輯」，或題目的「編輯」，就會在這裡修改。" : "助教可以查看課次和題目，但不能修改。"}</p>`;
 }
-$("lAdd").onclick = () => { qEd = null; lEd = { id: null }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
+$("lAdd").onclick = () => { bk = null; qEd = null; lEd = { id: null }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
 $("lList").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.lq) { qLesson = d.lq; lEd = null; qEd = null; renderLessonsAdmin(); }
@@ -1077,7 +1219,7 @@ const qClick = e => {
   if (d.qu) mv(+d.qu, -1); if (d.qd) mv(+d.qd, 1);
 };
 $("qA").onclick = qClick; $("qB").onclick = qClick;
-$("qAdd").onclick = () => { if (qLesson) { qEd = { lid: qLesson, q: null }; lEd = null; renderEdBox(); } };
+$("qAdd").onclick = () => { if (qLesson) { bk = null; qEd = { lid: qLesson, q: null }; lEd = null; renderEdBox(); } };
 $("qCopy").onclick = e => { const l = lessons.find(x => x.id === qLesson), pl = l && prevLesson(l); const b = e.currentTarget; if (!pl) { b.textContent = "這是第一堂"; setTimeout(() => b.textContent = "從上一堂複製題目", 1500); return; }
   if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定取代本堂題目？"; return; } b.dataset.sure = ""; b.textContent = "從上一堂複製題目";
   saveLesson({ ...l, fields: cleanQ(pl.fields.map(q => ({ ...q, id: fid() }))) }); };
@@ -1099,6 +1241,95 @@ $("admF").onsubmit = e => { e.preventDefault(); $("admErr").textContent = "";
   const em = $("admE").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $("admErr").textContent = "請輸入正確的 Email。"; return; }
   if (em.endsWith("@" + STUDENT_DOMAIN)) { $("admErr").textContent = "不能把學生帳號設成管理員。"; return; }
   setDoc(doc(fs, "admins", em), { email: em, name: $("admN").value.trim().slice(0, 20), role: $("admR").value, addedAt: Date.now() }).then(() => { $("admF").reset(); }).catch(() => $("admErr").textContent = "加入失敗：只有主要管理員可以新增。"); };
+
+/* 批次建立：從 Excel／Google 試算表貼上多筆，或從其他學期複製 */
+let bk = null; // { kind: "les" | "q" | "copy", text, src }
+const TYPE_ALIAS = Object.fromEntries(Object.entries(QT).flatMap(([k, v]) => [[k, k], [v, k], [v.replace(/（.*）/, ""), k]]).concat([["簡答", "short"], ["詳答", "long"], ["圖片", "image"], ["上傳", "image"], ["配色", "colors"], ["色票", "colors"], ["勾選", "checks"], ["清單", "checks"], ["步驟", "steps"], ["時間表", "steps"], ["網址", "url"], ["連結", "url"], ["作品", "work"]]));
+const typeOf = t => { t = String(t || "").trim(); if (!t) return "long"; if (TYPE_ALIAS[t]) return TYPE_ALIAS[t]; const k = Object.keys(TYPE_ALIAS).find(a => a.length > 1 && t.includes(a)); return k ? TYPE_ALIAS[k] : "long"; };
+const yes = v => /^(是|要|必填|v|y|yes|true|1|✓|✔|o)$/i.test(String(v || "").trim());
+function splitRows(text) {
+  const rows = [], s = String(text || "").replace(/\r\n?/g, "\n"); let row = [], cell = "", q = false;
+  const tab = s.includes("\t"); const sep = tab ? "\t" : ",";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"' && cell === "") { q = true; continue; }
+    if (c === sep) { row.push(cell); cell = ""; continue; }
+    if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; continue; }
+    cell += c;
+  }
+  row.push(cell); rows.push(row);
+  return rows.map(r => r.map(x => x.trim())).filter(r => r.some(Boolean));
+}
+function parseLes(text) {
+  let rows = splitRows(text); if (rows.length && /名稱|課次|主題|title/i.test(rows[0][0]) && rows.length > 1) rows = rows.slice(1);
+  return rows.slice(0, 40).map(r => ({ title: str(r[0], 60), date: str(r[1], 20), brief: str(r[2], 2000) })).filter(r => r.title);
+}
+function parseQ(text) {
+  let rows = splitRows(text); if (rows.length && /題目|問題|label/i.test(rows[0][0]) && rows.length > 1) rows = rows.slice(1);
+  return rows.slice(0, 40).map(r => { const type = typeOf(r[2]); return { label: str(r[0], 80), hint: str(r[1], 160), type, sec: /後|反思|B/i.test(r[3] || "") ? "B" : "A", req: yes(r[4]), carry: false, opts: type === "checks" ? String(r[5] || "").split(/[、,，;；\/]/).map(x => x.trim()).filter(Boolean).slice(0, 30) : [] }; }).filter(q => q.label);
+}
+function renderBulk() {
+  const box = $("edBox");
+  if (bk.kind === "copy") {
+    const terms = [...new Set(allLessons.map(tOf))].filter(t => t !== vTerm()).sort().reverse();
+    if (!bk.src || !terms.includes(bk.src)) bk.src = terms[0] || "";
+    const src = allLessons.filter(l => tOf(l) === bk.src);
+    box.innerHTML = `<h2>從其他學期複製課次</h2>
+      ${terms.length ? `<p class="note">把另一個學期的課次和題目整批複製到 <b>${esc(vTerm())}</b>。複製後都是「未開放」，可以再逐堂修改名稱、日期，學生的答案不會被複製。</p>
+      <label>從哪個學期<select id="bkSrc">${terms.map(t => `<option${t === bk.src ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+      <ul class="bkl">${src.map((l, i) => `<li><label><input type="checkbox" data-bkc="${esc(l.id)}" checked> 第 ${i + 1} 堂　${esc(l.title)} <small class="note">${l.fields.length} 題</small></label></li>`).join("") || `<li class="note">這個學期沒有課次。</li>`}</ul>
+      <div class="row"><button class="btn p" id="bkGo"${src.length ? "" : " disabled"}>複製勾選的課次</button><button class="btn" id="bkX">取消</button><span class="note" id="bkMsg" style="margin:0"></span></div>`
+      : `<p class="note">目前只有這一個學期，等開了新學期，就能在這裡把舊學期的課次整批複製過來。</p><button class="btn" id="bkX">關閉</button>`}`;
+    if ($("bkSrc")) $("bkSrc").onchange = e => { bk.src = e.target.value; renderBulk(); };
+  } else {
+    const L = bk.kind === "q" ? lessons.find(x => x.id === qLesson) : null;
+    const rows = bk.kind === "les" ? parseLes(bk.text) : parseQ(bk.text);
+    const head = bk.kind === "les" ? ["課次名稱", "日期", "作業說明"] : ["題目", "提示", "題型", "課前／課後", "必填", "勾選選項"];
+    const sample = bk.kind === "les" ? "吉祥物設計\t12/10\t用鋼筆工具畫出角色\n海報設計\t12/17\t延續吉祥物做活動海報" : "這次的主題與目標\t你要做什麼？\t詳答\t課前\t是\n草圖\t上傳手繪草圖\t上傳圖片\t課前\n預計使用的工具\t\t勾選清單\t課前\t\t鋼筆工具、漸層、文字工具\n下次想改進的地方\t\t詳答\t課後";
+    box.innerHTML = `<h2>${bk.kind === "les" ? "一次貼上多個課次" : `一次貼上多個題目${L ? `<br><small class="note">加到第 ${lessonNo(L)} 堂「${esc(L.title)}」</small>` : ""}`}</h2>
+      <p class="note" style="margin-top:0">在 Excel 或 Google 試算表選取多列，複製後貼到下面，<b>一列就是一${bk.kind === "les" ? "個課次" : "題"}</b>。欄位順序：${head.join("、")}，只有第一欄必填。也可以每行打一個${bk.kind === "les" ? "課次名稱" : "題目"}。</p>
+      <textarea id="bkT" rows="7" placeholder="${esc(sample)}">${esc(bk.text || "")}</textarea>
+      <div class="row" style="margin:6px 0"><button class="btn" id="bkEx" type="button">填入範例</button></div>
+      <div id="bkPrev"></div>
+      ${bk.kind === "les" ? `<label style="flex-direction:row;align-items:center;gap:8px;display:flex;margin-top:8px"><input type="checkbox" id="bkTpl" checked style="width:auto;min-height:0">每個新課次都套用預設 12 題</label>` : `<label style="flex-direction:row;align-items:center;gap:8px;display:flex;margin-top:8px"><input type="checkbox" id="bkRep" style="width:auto;min-height:0">取代這堂原本的題目（不勾選就加在後面）</label>`}
+      <div class="row" style="margin-top:10px"><button class="btn p" id="bkGo"${rows.length ? "" : " disabled"}>建立 ${rows.length} ${bk.kind === "les" ? "個課次" : "題"}</button><button class="btn" id="bkX">取消</button><span class="note" id="bkMsg" style="margin:0"></span></div>`;
+    const bkPrev = () => {
+      const rows = bk.kind === "les" ? parseLes(bk.text) : parseQ(bk.text);
+      $("bkPrev").innerHTML = `<h3 style="margin:10px 0 6px;font-size:16px">預覽（${rows.length} ${bk.kind === "les" ? "個課次" : "題"}）</h3>
+      <div class="scroll"><table class="bkp"><thead><tr><th>#</th>${head.map(h => `<th style="white-space:nowrap">${h.replace("課前／課後", "時段")}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td>${bk.kind === "les" ? `<td>${esc(r.title)}</td><td>${esc(r.date)}</td><td>${esc(r.brief.slice(0, 60))}</td>` : `<td>${esc(r.label)}</td><td>${esc(r.hint)}</td><td style="white-space:nowrap">${esc(QT[r.type].replace(/（.*）/, ""))}</td><td style="white-space:nowrap">${r.sec === "B" ? "課後" : "課前"}</td><td>${r.req ? "✓" : ""}</td><td>${esc(r.opts.join("、"))}</td>`}</tr>`).join("") || `<tr><td colspan="${head.length + 1}" class="note">貼上後會在這裡預覽。</td></tr>`}</tbody></table></div>`;
+      $("bkGo").disabled = !rows.length; $("bkGo").textContent = `建立 ${rows.length} ${bk.kind === "les" ? "個課次" : "題"}`;
+    };
+    bkPrev(); const ta = $("bkT"); ta.oninput = () => { bk.text = ta.value; bkPrev(); };
+    $("bkEx").onclick = () => { bk.text = sample; renderBulk(); };
+  }
+  $("bkX").onclick = () => { bk = null; renderEdBox(); };
+  if (bk.msg) $("bkMsg").textContent = bk.msg;
+  if ($("bkGo")) $("bkGo").onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; $("bkMsg").textContent = "儲存中…";
+    try {
+      let o = lessons.reduce((m, x) => Math.max(m, x.o), 0) || 0, n = 0;
+      if (bk.kind === "les") {
+        const tpl = $("bkTpl").checked;
+        for (const r of parseLes(bk.text)) { o++; await saveLesson({ id: "L" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), term: vTerm(), o, title: r.title, date: r.date, brief: r.brief, open: false, fields: tpl ? cleanQ(DEFAULT_Q.map(q => ({ ...q, id: fid() }))) : [] }); n++; }
+        bk.msg = `已建立 ${n} 個課次，記得到各課次勾選「開放學生填寫」。`; $("bkMsg").textContent = bk.msg;
+      } else if (bk.kind === "q") {
+        const L = lessons.find(x => x.id === qLesson); if (!L) throw 0;
+        const add = parseQ(bk.text).map(q => ({ ...q, id: fid() }));
+        await saveLesson({ ...L, fields: cleanQ(($("bkRep").checked ? [] : L.fields).concat(add)) }); n = add.length;
+        bk.msg = `已加入 ${n} 題。`; $("bkMsg").textContent = bk.msg;
+      } else {
+        const ids = [...$("edBox").querySelectorAll("[data-bkc]:checked")].map(x => x.dataset.bkc);
+        for (const l of allLessons.filter(l => ids.includes(l.id))) { o++; await saveLesson({ id: "L" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), term: vTerm(), o, title: l.title, date: "", brief: l.brief, open: false, fields: cleanQ(l.fields.map(q => ({ ...q, id: fid() }))) }); n++; }
+        bk.msg = `已複製 ${n} 個課次到 ${vTerm()}。`; $("bkMsg").textContent = bk.msg;
+      }
+      bk.text = ""; const done = bk; setTimeout(() => { if (bk === done) { bk = null; renderEdBox(); } }, 4000);
+    } catch (err) { b.disabled = false; $("bkMsg").textContent = "儲存失敗，請檢查網路，或確認你有老師權限。"; }
+  };
+}
+$("lBulk").onclick = () => { lEd = null; qEd = null; bk = { kind: "les", text: "" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
+$("lCopyT").onclick = () => { lEd = null; qEd = null; bk = { kind: "copy" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
+$("qBulk").onclick = () => { if (!qLesson) return; lEd = null; qEd = null; bk = { kind: "q", text: "" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
 
 /* ---------- 路由 ---------- */
 let pendingBooth = null;
@@ -1148,6 +1379,8 @@ function subscribe() {
     unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
+  unsubs.push(onSnapshot(collection(fs, "matches"), s => { matches = s.docs.map(d => { const x = d.data() || {}, num = (v, mx) => Math.max(0, Math.min(mx, Math.round(+v) || 0)); return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), nick: str(x.nick, 20), n: num(x.n, 20), miss: num(x.miss, 9999), ms: num(x.ms, 36e5), tries: num(x.tries, 999), h: Array.isArray(x.h) ? x.h.slice(-50).filter(y => y && typeof y === "object").map(y => ({ miss: num(y.miss, 9999), ms: num(y.ms, 36e5), at: num(y.at, 9e15) })) : [] }; }); renderMatch(); }, () => { }));
+  unsubs.push(onSnapshot(collection(fs, "clouds"), s => { clouds = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), words: Array.isArray(x.words) ? x.words.filter(w => typeof w === "string").map(normW).filter(Boolean).slice(0, 3) : [] }; }); renderCloud(); }, () => { }));
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "gidOf", sid), s => { myG = s.exists() && okId(s.data().g) ? s.data().g : null; if (page === "hall") renderHall(); }, () => { }));
   if (role === "teacher") { unsubs.push(onSnapshot(collection(fs, "gmap"), s => { gOfSid = {}; sidOfG = {}; s.docs.forEach(d => { const x = str(d.data().sid, 20); gOfSid[x] = d.id; sidOfG[d.id] = x; }); if (page === "hall") renderHall(); }, () => { })); migrateHall(); }
 }

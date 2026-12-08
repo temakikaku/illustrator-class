@@ -41,11 +41,13 @@ h2{font-size:20px;margin:0 0 12px}
 .art{background:var(--board);border-radius:12px;padding:clamp(20px,3vw,36px);box-shadow:0 8px 24px #0000001a;position:relative}
 .art::before{content:"";position:absolute;inset:10px;border:1px dashed var(--line);border-radius:6px;pointer-events:none}
 .kind{display:inline-block;font-size:13px;font-weight:700;color:var(--aidk);background:var(--ai);padding:2px 10px;border-radius:99px}
-.kind.w{background:var(--acc);color:var(--onacc)}.kind.f{background:#7a4cd9;color:#fff}.kind.h{background:#1a7f4a;color:#fff}
+.kind.w{background:var(--acc);color:var(--onacc)}.kind.c{background:#2a8fa0;color:#fff}.kind.m{background:#d94f8a;color:#fff}.kind.f{background:#7a4cd9;color:#fff}.kind.h{background:#1a7f4a;color:#fff}
 .stage h3{font-size:clamp(24px,3.4vw,36px);line-height:1.15;margin:10px 0;text-wrap:balance}
 .stage p{max-width:62ch;margin:0 0 16px}
 .timer{font-size:clamp(48px,9vw,96px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em;margin:8px 0 4px;white-space:nowrap}
 .timer.low{color:var(--warn)}
+.timer.sm{display:inline-block;font-size:22px;font-weight:800;margin:6px 0 0;padding:4px 12px;border-radius:99px;background:var(--bg)}
+.timer.sm+.paused{display:inline-block;margin-left:8px}
 .paused{color:var(--mut);font-size:14px;min-height:22px}
 .go{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;background:var(--acc);color:var(--onacc);text-decoration:none;font-weight:700}
 .nolink{color:var(--mut);font-size:14px}
@@ -70,7 +72,7 @@ textarea{min-height:72px;resize:vertical}
 dialog{border:0;border-radius:12px;padding:24px;background:var(--board);color:var(--ink);width:min(560px,92vw)}
 dialog::backdrop{background:#0008}
 [hidden]{display:none!important}
-@media(max-width:600px){.timer{font-size:56px}.fig{height:120px}}
+@media(max-width:600px){.timer:not(.sm){font-size:56px}.fig{height:120px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .hist{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .hist li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -98,8 +100,38 @@ details summary{cursor:pointer;color:var(--sel)}
 #hallGuestW[hidden]{display:none!important}
 /* 漫步逛展 */
 .walk{display:grid;gap:14px}
-.lb{position:fixed;inset:0;z-index:200000;background:#1a0a00;display:grid;grid-template-rows:1fr auto}
-.lb[hidden]{display:none}
+.mgwrap{margin-top:10px;display:grid;gap:10px}
+.mgtop{display:flex;gap:16px;flex-wrap:wrap;font-size:15px;color:var(--mut)}.mgtop b{color:var(--ink);font-variant-numeric:tabular-nums}
+.mgboard{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mgcol{display:grid;gap:8px;align-content:start}
+.mgc{min-height:52px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;font-weight:700;line-height:1.3;cursor:pointer;text-align:center;transition:transform .1s}
+.mgc:hover{border-color:var(--ai)}.mgc.on{border-color:var(--ai);background:var(--ai);color:var(--aidk);transform:scale(1.03)}
+.mgc.ok{border-color:#1a7f4a;background:#1a7f4a;color:#fff;opacity:.55;cursor:default}
+.mgc.bad{border-color:#c0392b;animation:mgshake .35s}
+@keyframes mgshake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){.mgc.bad{animation:none}}
+.mgres{text-align:center;padding:10px;border-radius:12px;background:var(--bg)}.mgres .big{font-size:26px;font-weight:900}
+.mgnums{display:flex;justify-content:center;gap:24px;margin-top:6px}.mgnums span{display:grid;font-size:13px;color:var(--mut)}.mgnums b{font-size:26px;color:var(--ink);font-variant-numeric:tabular-nums}
+.btn.big{min-height:48px;padding:0 28px;font-size:18px}
+.mgt{width:100%;border-collapse:collapse;font-size:15px}.mgt th,.mgt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.mgt td:first-child{font-size:18px}
+.mgrank{border-radius:12px;background:var(--bg);padding:10px 12px}.mgrh{font-weight:800;margin-bottom:6px}.mgrh small{font-weight:400;color:var(--mut);font-size:12px}
+.mgrank ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}.mgrank li{display:grid;grid-template-columns:2.2em 1fr auto auto auto;gap:10px;align-items:center;padding:5px 6px;border-radius:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.mgrank li .r{font-size:17px;text-align:center}.mgrank li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.mgrank li.me{background:var(--ai);color:var(--aidk)}.mgrank li.gap{display:block;text-align:center;color:var(--mut);padding:0}
+.mgh summary{cursor:pointer;color:var(--sel,inherit);font-size:14px}.mghl{margin:4px 0 0;padding-left:20px;font-size:13px;white-space:nowrap}.mghl small{color:var(--mut)}
+.mgprev summary{cursor:pointer;color:var(--mut);font-size:14px}.mgprev ol{margin:6px 0 0;padding-left:22px;font-size:14px}
+.wcwrap{margin-top:10px;display:grid;gap:8px}
+.wcform{display:flex;gap:8px}.wcform input{flex:1;font-size:18px}
+.wcmine{font-size:14px;color:var(--mut)}.wcmine .chip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border-radius:99px;padding:2px 4px 2px 10px;color:var(--ink)}
+.wcloud{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 16px;padding:18px 8px;min-height:180px;line-height:1.1;border-radius:12px;background:var(--bg)}
+.wcloud span{display:inline-block;white-space:nowrap}.wcloud span.nw{animation:wcin .5s ease-out}
+.wcloud.big{min-height:70vh;gap:10px 28px;background:transparent;align-content:center}
+@keyframes wcin{from{opacity:0;transform:scale(.6)}}
+@media (prefers-reduced-motion:reduce){.wcloud span.nw{animation:none}}
+.wcfs{position:fixed;inset:0;z-index:200001;background:var(--board);padding:24px max(4vw,16px);overflow:auto;display:grid;grid-template-rows:auto 1fr;gap:10px}
+.wcfs[hidden]{display:none}.wcfs h2{font-size:clamp(24px,3vw,40px)}
+.bkp{width:100%;border-collapse:collapse;font-size:14px}.bkp th,.bkp td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}.bkp td:first-child{color:var(--mut)}
+.bkl{list-style:none;padding:0;margin:10px 0;display:grid;gap:4px}.bkl label{display:flex;gap:8px;align-items:center}.bkl input{width:auto;min-height:0}
+.lbox{position:fixed;inset:0;z-index:200000;background:#1a0a00;display:grid;grid-template-rows:1fr auto}
+.lbox[hidden]{display:none}
 .lbs{overflow:hidden;display:grid;place-items:center;padding:12px;touch-action:pan-x pan-y;cursor:zoom-out}
 .lbs.z{overflow:auto;display:block;cursor:grab;place-items:initial}
 .lbs img{max-width:100%;max-height:100%;object-fit:contain;display:block;margin:auto;cursor:zoom-in;border-radius:6px;background:#fff;user-select:none;-webkit-user-drag:none}
@@ -393,11 +425,12 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
           <div class="side">
             <div class="art">
               <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">課次與作業設定</h2><button class="btn p" id="lAdd">新增課次</button></div>
+              <div class="row" style="margin:-2px 0 10px"><button class="btn" id="lBulk">從試算表貼上多個課次</button><button class="btn" id="lCopyT">從其他學期複製</button></div>
               <ul class="acts" id="lList"></ul>
             </div>
             <div class="art" id="qBox">
               <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0" id="qT">題目</h2>
-                <div class="row"><button class="btn" id="qCopy">從上一堂複製題目</button><button class="btn" id="qTpl">套用預設題目</button><button class="btn p" id="qAdd">新增題目</button></div></div>
+                <div class="row"><button class="btn" id="qCopy">從上一堂複製題目</button><button class="btn" id="qTpl">套用預設題目</button><button class="btn" id="qBulk">貼上多個題目</button><button class="btn p" id="qAdd">新增題目</button></div></div>
               <h3 style="margin:6px 0 8px;font-size:16px">課前規劃</h3><ul class="fl" id="qA"></ul>
               <h3 style="margin:16px 0 8px;font-size:16px">課後反思</h3><ul class="fl" id="qB"></ul>
               <p class="note">刪除題目後，學生已填的答案仍會保留在資料庫裡，只是不再出現在規劃頁。</p>
@@ -506,9 +539,10 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   <form id="ef" class="ctl" method="dialog">
     <h2 id="dlgT">編輯活動</h2>
     <label>活動名稱<input id="eT" required maxlength="40"></label>
-    <label>類型<select id="eK"><option>講解</option><option>Wordwall</option><option>表單</option><option>實作</option><option>規劃表</option></select></label>
+    <label>類型<select id="eK"><option>講解</option><option>Wordwall</option><option>表單</option><option>實作</option><option>規劃表</option><option>文字雲</option><option>配對</option></select></label>
     <label id="eLwrap" hidden>要開啟哪一堂的規劃表<select id="eL"></select></label>
     <label>說明<textarea id="eD" maxlength="300"></textarea></label>
+    <label id="ePwrap" hidden>配對題目（一行一組，左右用 Tab、等號或逗號隔開）<textarea id="eP" rows="7" placeholder="可以在 Excel 選兩欄複製後直接貼上，例如：&#10;鋼筆工具	畫出貝茲曲線&#10;選取工具＝移動整個物件&#10;直接選取工具，調整單一錨點"></textarea><small class="note" id="ePn"></small></label>
     <label>連結（Wordwall 或 Google 表單，https 開頭）<input id="eU" type="url" placeholder="https://wordwall.net/..."></label>
     <label>時間（分鐘）<input id="eM" type="number" min="1" max="120"></label>
     <div class="row" style="justify-content:space-between">
@@ -518,10 +552,11 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   </form>
 </dialog>
 <script type="module" src="app.js"></script>
-<div id="lb" class="lb" hidden role="dialog" aria-modal="true" aria-label="作品大圖">
+<div id="lb" class="lbox" hidden role="dialog" aria-modal="true" aria-label="作品大圖">
   <div class="lbs" id="lbS"><img id="lbI" alt=""></div>
   <div class="lbbar"><strong id="lbT"></strong><span class="lbtools"><button type="button" class="btn" id="lbOut" aria-label="縮小">－</button><span id="lbP">100%</span><button type="button" class="btn" id="lbIn" aria-label="放大">＋</button><button type="button" class="btn p" id="lbX">關閉</button></span></div>
 </div>
+<div id="wcFS" class="wcfs" hidden><div class="row" style="justify-content:space-between"><h2 id="wcFSt" style="margin:0"></h2><button class="btn p" type="button" id="wcFSx">關閉投影</button></div><div id="wcFSc"></div></div>
 <div id="printArea"></div>
 </body>
 </html>
