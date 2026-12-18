@@ -684,22 +684,14 @@ const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70 };
 let WG = null; // 展場幾何
 const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
 // 角色造型（原創）：每個都有 l1/l2 兩隻腳可做走路動畫
-const LEGS = c => `<ellipse cx="20" cy="53" rx="11" ry="3" fill="#0003"/><rect class="l1" x="13" y="38" width="6" height="13" rx="3" fill="${c}"/><rect class="l2" x="21" y="38" width="6" height="13" rx="3" fill="${c}"/>`;
-// 動物用的短腿：身體整體往下移，腿只露出一小截
-const SHORT = (c, body) => `<ellipse cx="20" cy="53" rx="11" ry="3" fill="#0003"/><rect class="l1" x="12.5" y="43" width="7" height="8" rx="3.5" fill="${c}"/><rect class="l2" x="20.5" y="43" width="7" height="8" rx="3.5" fill="${c}"/><g transform="translate(0 5)">${body}</g>`;
-const EYES = (y, c = "#330000") => `<circle cx="16.5" cy="${y}" r="1.6" fill="${c}"/><circle cx="23.5" cy="${y}" r="1.6" fill="${c}"/>`;
-const AVATARS = {
-  person: { n: "小人", d: (a, b) => `${LEGS("#330000")}<rect x="10" y="22" width="20" height="18" rx="7" fill="${a}"/><rect x="6" y="24" width="5" height="12" rx="2.5" fill="${a}"/><rect x="29" y="24" width="5" height="12" rx="2.5" fill="${a}"/><circle cx="20" cy="13" r="10" fill="#f6d2b0"/><path d="M10 12a10 10 0 0 1 20 0q-4-5-10-4t-10 4z" fill="${b}"/>${EYES(14)}` },
-  cat: { n: "貓咪", d: (a, b) => SHORT(b, `<path d="M31 36q9-2 6-12" stroke="${a}" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="20" cy="33" rx="11" ry="9" fill="${a}"/><path d="M9 10 11 0 17 6zM31 10 29 0 23 6z" fill="${a}"/><circle cx="20" cy="15" r="11" fill="${a}"/><ellipse cx="20" cy="18.5" rx="4" ry="2.6" fill="#fff8ef"/>${EYES(14)}<path d="M19 18h2l-1 1.2z" fill="#e0607e"/><path d="M8 17h6M8 20l6-1.5M32 17h-6M32 20l-6-1.5" stroke="${b}" stroke-width=".8"/>`) },
-  bear: { n: "小熊", d: (a, b) => SHORT(b, `<ellipse cx="20" cy="33" rx="12" ry="10" fill="${a}"/><ellipse cx="20" cy="35" rx="6" ry="5" fill="#fff8ef" opacity=".7"/><circle cx="11" cy="6" r="4.5" fill="${a}"/><circle cx="29" cy="6" r="4.5" fill="${a}"/><circle cx="20" cy="15" r="11" fill="${a}"/><ellipse cx="20" cy="19" rx="5" ry="3.6" fill="#fff8ef"/>${EYES(13.5)}<ellipse cx="20" cy="17.8" rx="1.8" ry="1.2" fill="#330000"/>`) },
-  chick: { n: "小雞", d: (a, b) => SHORT("#f08c00", `<ellipse cx="20" cy="27" rx="14" ry="15" fill="${a}"/><path d="M6 27q-5 3-1 8 4-2 4-6zM34 27q5 3 1 8-4-2-4-6z" fill="${a}" stroke="${b}" stroke-width=".6"/><path d="M18 5q2-6 5 0" stroke="${a}" stroke-width="3" fill="none" stroke-linecap="round"/>${EYES(21)}<path d="M17 25h6l-3 4z" fill="#f08c00"/><circle cx="12" cy="26" r="2.2" fill="#ff8c8c" opacity=".6"/><circle cx="28" cy="26" r="2.2" fill="#ff8c8c" opacity=".6"/>`) },
-  dino: { n: "小恐龍", d: (a, b) => SHORT(b, `<path d="M30 38q10 0 9-10-4 6-10 5z" fill="${a}"/><path d="M12 9l3-5 3 4 3-5 3 4 3-4 2 6z" fill="${b}"/><rect x="9" y="7" width="22" height="34" rx="11" fill="${a}"/><ellipse cx="20" cy="31" rx="7" ry="8" fill="#fff8ef" opacity=".55"/>${EYES(16)}<path d="M16 21q4 3 8 0" stroke="#330000" stroke-width="1.4" fill="none" stroke-linecap="round"/>`) },
-  penguin: { n: "企鵝", d: (a, b) => SHORT("#f08c00", `<ellipse cx="20" cy="26" rx="14" ry="17" fill="${b}"/><path d="M6 24q-4 8 1 12l2-10zM34 24q4 8-1 12l-2-10z" fill="${b}"/><ellipse cx="20" cy="29" rx="9" ry="12" fill="#fff8ef"/><ellipse cx="20" cy="15" rx="9" ry="7" fill="#fff8ef"/>${EYES(15, b)}<path d="M18 18h4l-2 3z" fill="#f08c00"/><path d="M8 34q12 5 24 0" stroke="${a}" stroke-width="3" fill="none"/>`) }
-};
-const AVC = { person: ["#ff9a00", "#330000"], cat: ["#ff9a00", "#330000"], bear: ["#b5651d", "#4a2410"], chick: ["#ffd23f", "#8a5a00"], dino: ["#3fb27f", "#1d5c3f"], penguin: ["#ff9a00", "#2a2a3a"] };
-const NPCC = [["#5b8def", "#13306b"], ["#d94f8a", "#4a0f2a"], ["#9b6bd6", "#2a1450"], ["#ef6b4a", "#4a1408"], ["#33b5c4", "#0b3a40"]];
-let myAv = AVATARS[ls.get("ai-avatar", "person")] ? ls.get("ai-avatar", "person") : "person";
-const AVSVG = (k, c) => `<svg viewBox="0 0 40 56" width="40" height="56" aria-hidden="true"><g class="bd">${AVATARS[k].d(c[0], c[1])}</g></svg>`;
+// 角色：Q 版人物圖（img/chars/），舊的角色代號自動對應到新角色
+const CHAR_N = ["勇者", "魔法師", "小狗", "貓咪", "棕熊", "探險家", "兔兔", "小廚師", "狐狸", "太空人", "企鵝", "園丁", "台灣黑熊", "小技師", "浣熊", "北極熊", "小畫家", "柯基", "學生", "虎斑貓"];
+const AVATARS = Object.fromEntries(CHAR_N.map((n, i) => { const k = "c" + String(i + 1).padStart(2, "0"); return [k, { n, src: `img/chars/${k}.webp` }]; }));
+const AV_OLD = { person: "c19", cat: "c04", bear: "c05", chick: "c07", dino: "c09", penguin: "c11" };
+const avKey = k => AVATARS[k] ? k : AVATARS[AV_OLD[k]] ? AV_OLD[k] : "c19";
+const charImg = (k, cls = "") => `<img class="ch ${cls}" src="${AVATARS[avKey(k)].src}" alt="" draggable="false">`;
+let myAv = avKey(ls.get("ai-avatar", "c19"));
+const AVSVG = k => charImg(k);
 // 手機（窄螢幕）：地圖不縮小，改用鏡頭跟著角色移動
 const wMobile = () => { const w = $("walk").clientWidth || innerWidth || 1000; return w < 700; };
 function wCols(n) { return wMobile() ? -1 : Math.max(2, Math.min(5, n)); }
@@ -742,8 +734,8 @@ function renderWalk(bs) {
     box.style.width = WG.w + "px"; box.style.height = WG.h + "px";
     box.innerHTML = bs.map((b, i) => { const R = WG.rects[i], c = b.works[0]; return `<button class="wb${myG && b.g === myG ? " mine" : ""}" data-wb="${i}" style="left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;z-index:${Math.round(R.y + R.h)}" aria-label="${esc(b.code)} ${esc(b.name)}"><span class="wc">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出"}</span><span class="wl"><b>${esc(b.code)}</b> ${esc(b.name)}${visited.has(b.g) ? " ✓" : ""}</span></button>`; }).join("")
       + `<div class="wdoor" style="left:${WG.w / 2 - 50}px;top:${WG.h - 22}px">入口</div>`
-      + `<div class="wp me" id="wMe">${AVSVG(myAv, AVC[myAv])}<i>你</i></div>`
-      + (RM() ? "" : [0, 1, 2].map(k => { const ks = Object.keys(AVATARS), kk = ks[(hallI * 3 + k * 2 + 1) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk, NPCC[(hallI + k) % NPCC.length])}</div>`; }).join(""));
+      + `<div class="wp me" id="wMe">${AVSVG(myAv)}<i>你</i></div>`
+      + (RM() ? "" : [0, 1, 2].map(k => { const ks = Object.keys(AVATARS).filter(x => x !== myAv), kk = ks[(hallI * 7 + k * 5 + 2) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk)}</div>`; }).join(""));
     if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y) || (WG.row && W.me.y !== WG.floor) || (!WG.row && W.me.y === RW.FLOOR && WG.h !== RW.H)) { W.me.x = WG.row ? RW.M / 2 + 10 : WG.w / 2; W.me.y = WG.row ? WG.floor : WG.h - 30; W.me.path = []; wHall = hallI; }
     W.npcs = RM() ? [] : WG.row ? [0, 1, 2].map(k => ({ x: WG.w * (0.3 + k * 0.25), y: WG.floor, dir: 1, walk: false, path: [], wait: 1 + k })) : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
     $("wChips").innerHTML = WG.row ? bs.map((b, i) => `<button type="button" class="wchip" data-wj="${i}"><b>${esc(b.code.slice(5))}</b> ${esc(b.name)}</button>`).join("") : "";
@@ -846,15 +838,15 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keyup", e => WK.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 window.addEventListener("blur", () => WK.clear());
 function renderAvPick() {
-  $("avPick").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avb" data-av="${k}" aria-pressed="${k === myAv}" title="${v.n}"><svg viewBox="0 0 40 56" width="26" height="36" aria-hidden="true">${v.d(...AVC[k])}</svg><span>${v.n}</span></button>`).join("");
+  $("avPick").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avb" data-av="${k}" aria-pressed="${k === myAv}" title="${v.n}">${charImg(k)}</button>`).join("");
 }
 /* ---------- 學生個人資料 ---------- */
 // 頭像：{ k: 角色 } 或 { k, img: 128px JPEG dataURL }；只存在學生自己的資料裡，不公開
 function cleanAv(a) {
-  const k = a && AVATARS[a.k] ? a.k : "person", img = a && typeof a.img === "string" && a.img.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.img) ? a.img : "";
+  const k = avKey(a && a.k), img = a && typeof a.img === "string" && a.img.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.img) ? a.img : "";
   return img ? { k, img } : { k };
 }
-function avHtml(a) { a = cleanAv(a); return a.img ? `<img src="${a.img}" alt="">` : `<svg viewBox="0 0 40 56" aria-hidden="true">${AVATARS[a.k].d(...AVC[a.k])}</svg>`; }
+function avHtml(a) { a = cleanAv(a); return a.img ? `<img src="${a.img}" alt="">` : charImg(a.k); }
 let meDraft = null;
 const meBase = () => ({ name: me.name, nick: me.nick, av: cleanAv(me.av) });
 const meDirty = () => !!meDraft && JSON.stringify(meDraft) !== JSON.stringify(meBase());
@@ -901,12 +893,12 @@ $("meF").onsubmit = async e => {
   try {
     await setDoc(doc(fs, "students", sid), up, { merge: true });
     if (d.nick !== me.nick) { const gx = await getDoc(doc(fs, "gidOf", sid)).catch(() => null); if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: d.nick }, { merge: true }).catch(() => { }); }
-    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (up.log) me.log = up.log;
+    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); } if (up.log) me.log = up.log;
     meDraft = null; render(); $("meMsg").textContent = "✓ 已儲存";
   } catch (er) { $("meMsg").textContent = "儲存失敗，請檢查網路後再試。"; paintMe(); }
 };
 
-$("avPick").onclick = e => { const b = e.target.closest("[data-av]"); if (!b) return; myAv = b.dataset.av; ls.set("ai-avatar", myAv); renderAvPick(); const m = $("wMe"); if (m) { m.innerHTML = AVSVG(myAv, AVC[myAv]) + "<i>你</i>"; place(m, W.me); } };
+$("avPick").onclick = e => { const b = e.target.closest("[data-av]"); if (!b) return; myAv = b.dataset.av; ls.set("ai-avatar", myAv); renderAvPick(); const m = $("wMe"); if (m) { m.innerHTML = AVSVG(myAv) + "<i>你</i>"; place(m, W.me); } };
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
 $("modeWalk").onclick = () => setWalkMode(true); $("modeList").onclick = () => setWalkMode(false);
@@ -1440,6 +1432,7 @@ function subscribe() {
     const d = s.data(), first = !me;
     me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), av: cleanAv(d.av), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
+    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); }
     if (first) { render(); logEnter(); beat(true); } else { renderMine(); if (page === "me") render(); else { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; } }
   }));
   const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };

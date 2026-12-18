@@ -155,7 +155,8 @@ details summary{cursor:pointer;color:var(--sel)}
 .termbar[hidden],#termNewF[hidden]{display:none!important}
 .tchip{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:99px;background:var(--aidk);color:var(--ai);vertical-align:middle}
 .avpick{display:flex;flex-wrap:wrap;gap:6px}
-.avb{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 10px 2px 6px;border-radius:99px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.avb{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 6px;border-radius:99px;border:1px solid var(--line);background:var(--board);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.avb img.ch{width:34px;height:40px;object-fit:contain}
 .avb[aria-pressed=true]{border-color:var(--ai);box-shadow:0 0 0 2px var(--ai);font-weight:700}
 .wstage{position:relative;overflow:hidden;border-radius:12px;border:2px solid var(--line);background:light-dark(#efe4d8,#24100a)}
 .wfloor{position:absolute;left:0;top:0;transform-origin:0 0;cursor:pointer;touch-action:manipulation;
@@ -169,22 +170,22 @@ details summary{cursor:pointer;color:var(--sel)}
 .wb.near,.wb:focus-visible{border-color:var(--ai);transform:translateY(-4px);box-shadow:0 0 0 4px #ff9a0055,0 12px 0 #0002}
 .wdoor{position:absolute;width:100px;height:22px;background:var(--ai);color:var(--aidk);font-size:12px;font-weight:700;text-align:center;border-radius:6px 6px 0 0}
 .wp{position:absolute;width:40px;height:56px;pointer-events:none}
-.wp svg{display:block;overflow:visible}
-.wp.flip svg{transform:scaleX(-1)}
-.wp i{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;background:var(--aidk);color:var(--ai);padding:0 6px;border-radius:99px}
+.wp img.ch{position:absolute;left:-12px;bottom:-2px;width:64px;height:66px;object-fit:contain;object-position:50% 100%;transform-origin:50% 100%;filter:drop-shadow(0 3px 0 #0002);user-select:none}
+.wp.flip img.ch{transform:scaleX(-1)}
+.wp i{position:absolute;z-index:1;left:50%;top:-28px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;background:var(--aidk);color:var(--ai);padding:0 6px;border-radius:99px}
 .wp .l1,.wp .l2{transform-box:fill-box;transform-origin:50% 0}
 .wp.walking .l1{animation:wl .36s ease-in-out infinite alternate}
 .wp.walking .l2{animation:wl .36s ease-in-out infinite alternate-reverse}
-.wp.walking svg{animation:wbob .18s ease-in-out infinite alternate}
+.wp.walking img.ch{animation:wwad .3s ease-in-out infinite alternate}
+@keyframes wwad{from{rotate:-7deg;translate:0 0}to{rotate:7deg;translate:0 -3px}}
 @keyframes wl{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}
 @keyframes wbob{to{translate:0 -2px}}
-.wp.flip.walking svg{animation:none}
 .wcard{padding:16px 20px}
 .wcw{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
 .wcw figure{margin:0;flex:0 0 auto;width:min(220px,60vw)}
 .wcw img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--bg)}
 .wcw figcaption{font-size:14px;font-weight:700}.wcw small{font-weight:400;color:var(--mut)}
-@media (prefers-reduced-motion:reduce){.wp.walking .l1,.wp.walking .l2,.wp.walking svg{animation:none}.wb{transition:none}}
+@media (prefers-reduced-motion:reduce){.wp.walking img.ch{animation:none}.wb{transition:none}}
 
 .works{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
 .work{flex:0 0 min(560px,88%);scroll-snap-align:start;background:var(--bg);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
@@ -271,20 +272,19 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .mechip{display:inline-flex;align-items:center;gap:8px;padding:0 14px 0 5px!important;border-radius:99px!important}
 .mav{width:32px;height:32px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#fff3e0;flex:none}
 .mav img,.bigav img{width:100%;height:100%;object-fit:cover}
-.mav svg{width:26px;height:36px;margin-top:6px}
+.mav img.ch,.bigav img.ch{object-fit:cover;object-position:50% 8%;transform:scale(1.12);transform-origin:50% 0}
 .me-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
 @media(min-width:820px){.me-grid{grid-template-columns:300px minmax(0,1fr);gap:40px}}
 .me-side{display:grid;gap:12px;align-content:start;justify-items:stretch;text-align:center}
 .bigav{width:148px;height:148px;border-radius:50%;margin:0 auto;overflow:hidden;display:grid;place-items:center;background:#fff3e0;box-shadow:0 0 0 4px var(--board),0 0 0 7px var(--ai)}
-.bigav svg{width:104px;height:146px;margin-top:22px}
 .me-nm{font-size:22px;font-weight:800;line-height:1.2}
 .me-meta{color:var(--mut);font-size:14px;margin-top:-8px}
 .upl{display:inline-flex;align-items:center}
 .avhd{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:10px;margin-top:6px}
 .avhd::before,.avhd::after{content:"";flex:1;border-top:1px solid var(--line)}
-.avgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.avc{all:unset;cursor:pointer;display:grid;justify-items:center;gap:2px;padding:8px 4px 6px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--ink)}
-.avc .mav{width:48px;height:48px}.avc .mav svg{width:38px;height:53px;margin-top:9px}
+.avgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.avc{all:unset;cursor:pointer;display:grid;justify-items:center;gap:2px;padding:6px 2px 4px;border-radius:10px;border:1px solid var(--line);font-size:12px;color:var(--ink)}
+.avc .mav{width:48px;height:48px}
 .avc[aria-pressed=true]{border-color:var(--ai);box-shadow:0 0 0 2px var(--ai);font-weight:700}
 .avc:focus-visible{outline:3px solid var(--acc)}
 .lock{position:relative;display:block}
@@ -294,7 +294,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .acct{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--bg)}
 .acct>span:first-child{color:var(--mut)}
 .me-form input.bad{border-color:#d33}
-.rav{display:inline-grid;vertical-align:middle;margin-right:6px;width:26px;height:26px}.rav svg{width:20px;height:28px;margin-top:5px}
+.rav{display:inline-grid;vertical-align:middle;margin-right:6px;width:28px;height:28px}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:12pt}#printArea h2{page-break-before:always}#printArea h2:first-of-type{page-break-before:auto}}
 </style>
 
