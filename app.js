@@ -138,7 +138,7 @@ document.addEventListener("click", e => {
 
 /* ---------- 文字雲 ---------- */
 let clouds = [], wcSeen = [new Set(), new Set()], wcLast = "";
-const WCC = ["#ff9a00", "var(--ink)", "#a34f00", "#7a4cd9", "#1a7f4a", "#d94f8a", "#2a8fa0", "#c0392b"];
+const WCC = ["#18b7be", "var(--ink)", "#178ca4", "#7a4cd9", "#1a7f4a", "#d94f8a", "#2a8fa0", "#c0392b"];
 const normW = w => String(w || "").trim().replace(/\s+/g, " ").slice(0, 20);
 const wKey = w => w.toLowerCase();
 function cloudCounts(aid) {
@@ -683,7 +683,6 @@ const WK = new Set(), RM = () => matchMedia("(prefers-reduced-motion: reduce)").
 const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70 };
 let WG = null; // 展場幾何
 const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
-// 角色造型（原創）：每個都有 l1/l2 兩隻腳可做走路動畫
 // 角色：Q 版人物圖（img/chars/），舊的角色代號自動對應到新角色
 const CHAR_N = ["勇者", "魔法師", "小狗", "貓咪", "棕熊", "探險家", "兔兔", "小廚師", "狐狸", "太空人", "企鵝", "園丁", "台灣黑熊", "小技師", "浣熊", "北極熊", "小畫家", "柯基", "學生", "虎斑貓", "小恐龍"];
 const AVATARS = Object.fromEntries(CHAR_N.map((n, i) => { const k = "c" + String(i + 1).padStart(2, "0"); return [k, { n, src: `img/chars/${k}.webp` }]; }));
