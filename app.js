@@ -235,11 +235,11 @@ function recRows() {
   const q = $("q").value.trim().toLowerCase();
   return students.filter(s => !q || [s.sid, s.name, s.cls].join(" ").toLowerCase().includes(q)).sort((a, b) => (a.cls + a.sid).localeCompare(b.cls + b.sid));
 }
-let clsEd = null, clsVal = "";
+let clsEd = null, clsVal = "", seatVal = "";
 // 老師修改學生班級：同步更新學生資料與展覽館攤位
-async function saveCls(sid0, v) {
-  const cls = v.trim().slice(0, 20);
-  await setDoc(doc(fs, "students", sid0), { cls, updatedAt: Date.now() }, { merge: true });
+async function saveCls(sid0, v, sv) {
+  const cls = v.trim().slice(0, 20), seat = String(sv ?? "").trim().slice(0, 6);
+  await setDoc(doc(fs, "students", sid0), { cls, seat, updatedAt: Date.now() }, { merge: true });
   const gx = await getDoc(doc(fs, "gidOf", sid0)).catch(() => null);
   if (gx && gx.exists() && okId(gx.data().g)) {
     const g = gx.data().g; await setDoc(doc(fs, "gal", g), { cls }, { merge: true });
@@ -248,25 +248,26 @@ async function saveCls(sid0, v) {
 }
 function renderRecords() {
   if (role !== "teacher") return;
-  const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.clsin) clsVal = ae.value;
+  const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.clsin) { if (ae.dataset.clsin === "seat") seatVal = ae.value; else clsVal = ae.value; }
   const tb = $("recBody"); tb.innerHTML = ""; const rows = recRows();
   $("recNote").textContent = students.length ? `共 ${students.length} 位學生註冊${rows.length !== students.length ? `，符合搜尋 ${rows.length} 位` : ""}。` : "還沒有學生註冊。";
   rows.forEach(s => {
     const tr = document.createElement("tr"), done = s.done || {}, n = acts.filter(a => done[a.id]).length;
     const cell = txt => { const td = document.createElement("td"); td.textContent = txt; tr.append(td); return td; };
-    cell(s.sid); cell(s.name);
+    cell(s.sid); const nc = cell(s.name); nc.insertAdjacentHTML("afterbegin", `<span class="mav rav">${avHtml(s.av)}</span>`);
     const cc = cell("");
     if (clsEd === s.sid) {
-      const inp = document.createElement("input"); inp.value = clsVal; inp.maxLength = 20; inp.dataset.clsin = "1"; inp.setAttribute("aria-label", s.name + " 的班級"); inp.style.cssText = "min-width:8em;margin-bottom:4px";
+      const inp = document.createElement("input"); inp.value = clsVal; inp.maxLength = 20; inp.dataset.clsin = "1"; inp.setAttribute("aria-label", s.name + " 的班級"); inp.placeholder = "班級"; inp.style.cssText = "min-width:8em;margin-bottom:4px";
+      const si = document.createElement("input"); si.value = seatVal; si.maxLength = 6; si.dataset.clsin = "seat"; si.inputMode = "numeric"; si.placeholder = "座號"; si.setAttribute("aria-label", s.name + " 的座號"); si.style.cssText = "width:6em;margin-bottom:4px";
       const ok = document.createElement("button"), no = document.createElement("button"); ok.className = "btn p"; no.className = "btn"; ok.textContent = "儲存"; no.textContent = "取消"; ok.style.marginRight = "6px";
       const done = () => { clsEd = null; renderRecords(); };
-      ok.onclick = () => { ok.disabled = true; ok.textContent = "儲存中…"; saveCls(s.sid, inp.value).then(done).catch(() => { ok.disabled = false; ok.textContent = "儲存失敗，再試一次"; }); };
-      no.onclick = done; inp.onkeydown = e => { if (e.key === "Enter") ok.click(); if (e.key === "Escape") done(); };
-      cc.append(inp, ok, no); if (ae && ae.dataset && ae.dataset.clsin) setTimeout(() => inp.focus(), 0);
+      ok.onclick = () => { ok.disabled = true; ok.textContent = "儲存中…"; saveCls(s.sid, inp.value, si.value).then(done).catch(() => { ok.disabled = false; ok.textContent = "儲存失敗，再試一次"; }); };
+      no.onclick = done; inp.onkeydown = si.onkeydown = e => { if (e.key === "Enter") ok.click(); if (e.key === "Escape") done(); };
+      cc.append(inp, si, ok, no); if (ae && ae.dataset && ae.dataset.clsin) setTimeout(() => (ae.dataset.clsin === "seat" ? si : inp).focus(), 0);
     } else {
-      const sp = document.createElement("span"); sp.textContent = s.cls || "（未填）"; if (!s.cls) sp.style.color = "var(--mut)";
-      const eb = document.createElement("button"); eb.className = "lnk"; eb.textContent = "修改"; eb.style.marginLeft = "6px"; eb.setAttribute("aria-label", "修改 " + s.name + " 的班級");
-      eb.onclick = () => { clsEd = s.sid; clsVal = s.cls || ""; renderRecords(); const i = $("recBody").querySelector("[data-clsin]"); if (i) { i.focus(); i.select(); } };
+      const sp = document.createElement("span"); sp.textContent = (s.cls || "（未填）") + (s.seat ? ` · ${s.seat} 號` : ""); if (!s.cls) sp.style.color = "var(--mut)";
+      const eb = document.createElement("button"); eb.className = "lnk"; eb.textContent = "修改"; eb.style.marginLeft = "6px"; eb.setAttribute("aria-label", "修改 " + s.name + " 的班級和座號");
+      eb.onclick = () => { clsEd = s.sid; clsVal = s.cls || ""; seatVal = s.seat || ""; renderRecords(); const i = $("recBody").querySelector("[data-clsin]"); if (i) { i.focus(); i.select(); } };
       cc.append(sp, eb);
     }
     const c = cell(`${n} / ${acts.length}`), m = document.createElement("div"), i = document.createElement("i");
@@ -276,7 +277,7 @@ function renderRecords() {
     const ul = document.createElement("ul"); ul.className = "hist";
     (s.log || []).slice().reverse().slice(0, 80).forEach(e => {
       const li = document.createElement("li"), t = document.createElement("time"), d = document.createElement("div");
-      t.textContent = dt(e.at); d.textContent = (e.ev === "done" ? "完成 " : e.ev === "reg" ? "註冊 " : "進入 ") + str(e.t, 40); if (e.ev === "done") d.className = "ok";
+      t.textContent = dt(e.at); d.textContent = (e.ev === "done" ? "完成 " : e.ev === "reg" ? "註冊 " : e.ev === "name" ? "改名 " : "進入 ") + str(e.t, 40); if (e.ev === "done") d.className = "ok";
       if (e.note) { const p = document.createElement("div"); p.textContent = "心得：" + str(e.note, 300); p.style.cssText = "color:var(--mut);font-weight:400;font-size:14px"; d.append(p); }
       li.append(t, d); ul.append(li);
     });
@@ -333,9 +334,13 @@ $("termSet").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== 
 function render() {
   const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
   $("tabC").textContent = tv ? "教師控制台" : role ? "課堂" : "登入／課堂";
-  $("tabC").setAttribute("aria-pressed", !hp && !pp); $("tabH").setAttribute("aria-pressed", hp); $("tabP").setAttribute("aria-pressed", pp);
+  $("tabC").setAttribute("aria-pressed", !hp && !pp && !(page === "me" && role === "student" && me)); $("tabH").setAttribute("aria-pressed", hp); $("tabP").setAttribute("aria-pressed", pp);
   $("tabP").hidden = !(role === "teacher" || role === "student");
-  $("who").textContent = tv ? (RL[staffRole] || "老師") : me ? `${me.name}（${me.sid}）` : "";
+  const mp = page === "me" && role === "student" && !!me;
+  $("who").textContent = tv ? (RL[staffRole] || "老師") : "";
+  $("tabMe").hidden = !(role === "student" && me); $("tabMe").setAttribute("aria-pressed", mp);
+  if (role === "student" && me) { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; $("tabMe").title = `${me.name}（${me.sid}）· 我的個人資料`; }
+  $("mepage").hidden = !mp;
   $("logout").hidden = !role;
   const pend = role === "pending", needLogin = !role || pend;
   $("auth").hidden = !!role || wantTeacher || hp;
@@ -345,6 +350,7 @@ function render() {
   $("plan").hidden = !pp || needLogin || (role === "student" && !me);
   $("main").hidden = hp || pp || needLogin || (role === "student" && !me);
   $("teacher").hidden = !tv; $("manage").hidden = hp || pp || !tv; $("records").hidden = hp || pp || !tv; $("main").classList.toggle("t", tv);
+  if (mp) { $("plan").hidden = $("main").hidden = $("manage").hidden = $("records").hidden = true; $("title").textContent = "我的個人資料"; $("subt").textContent = "在這裡修改姓名、頭像和展覽館暱稱。學號、班級和座號不能自行修改。"; renderTermBar(); renderMePage(); return; }
   $("title").textContent = hp ? "Illustrator 作品展覽館" : pp ? (tv ? "作業規劃與學習歷程" : "我的作業規劃與學習歷程") : "今天的 Illustrator 實作課";
   $("subt").textContent = hp ? (isMember() ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。" : "歡迎參觀！不用登入就能欣賞作品，也可以留下路人點評。") : pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" :  "用 Google 帳號，或用學號＋密碼登入。")
     : hp ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。"
@@ -363,6 +369,7 @@ function render() {
 function go(pg, hash) { page = pg; try { location.hash = hash || pg; } catch (e) { } render(); }
 $("tabC").onclick = () => go("class");
 $("tabH").onclick = () => go("hall");
+$("tabMe").onclick = () => go("me");
 $("tabP").onclick = () => go("plan", pSel && role === "student" ? "plan-" + pSel : "plan");
 $("logout").onclick = () => { if (auth) signOut(auth); };
 
@@ -396,7 +403,12 @@ async function claimProfile(prof, user) {
   await setDoc(doc(fs, "claims", prof.sid), { uid: user.uid, at: Date.now() });
   await setDoc(doc(fs, "links", user.uid), { sid: prof.sid });
   const now = Date.now(), ex = await getDoc(doc(fs, "students", prof.sid));
-  if (ex.exists()) await setDoc(doc(fs, "students", prof.sid), { ...prof, updatedAt: now }, { merge: true });
+  if (ex.exists()) {
+    // 班級、座號由老師管理：已經有值就不覆蓋
+    const up = { ...prof, updatedAt: now }, od = ex.data() || {};
+    if (str(od.cls, 20)) delete up.cls; if (str(od.seat, 6)) delete up.seat;
+    await setDoc(doc(fs, "students", prof.sid), up, { merge: true });
+  }
   else await setDoc(doc(fs, "students", prof.sid), { ...prof, terms: [curTerm], createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
   const gx = await getDoc(doc(fs, "gidOf", prof.sid)).catch(() => null);
   if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: prof.nick || "匿名同學", cls: prof.cls || "", seat: "" }, { merge: true }).catch(() => { });
@@ -836,6 +848,64 @@ window.addEventListener("blur", () => WK.clear());
 function renderAvPick() {
   $("avPick").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avb" data-av="${k}" aria-pressed="${k === myAv}" title="${v.n}"><svg viewBox="0 0 40 56" width="26" height="36" aria-hidden="true">${v.d(...AVC[k])}</svg><span>${v.n}</span></button>`).join("");
 }
+/* ---------- 學生個人資料 ---------- */
+// 頭像：{ k: 角色 } 或 { k, img: 128px JPEG dataURL }；只存在學生自己的資料裡，不公開
+function cleanAv(a) {
+  const k = a && AVATARS[a.k] ? a.k : "person", img = a && typeof a.img === "string" && a.img.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.img) ? a.img : "";
+  return img ? { k, img } : { k };
+}
+function avHtml(a) { a = cleanAv(a); return a.img ? `<img src="${a.img}" alt="">` : `<svg viewBox="0 0 40 56" aria-hidden="true">${AVATARS[a.k].d(...AVC[a.k])}</svg>`; }
+let meDraft = null;
+const meBase = () => ({ name: me.name, nick: me.nick, av: cleanAv(me.av) });
+const meDirty = () => !!meDraft && JSON.stringify(meDraft) !== JSON.stringify(meBase());
+function renderMePage() {
+  if (!me) return;
+  if (!meDirty()) { meDraft = meBase(); if (document.activeElement !== $("meName")) $("meName").value = me.name; if (document.activeElement !== $("meNick")) $("meNick").value = me.nick; }
+  $("meSid").value = me.sid; $("meCls").value = me.cls || "（未填）"; $("meSeat").value = me.seat || "（未填）";
+  const pv = authUser && (authUser.providerData || []).some(x => x.providerId === "google.com");
+  $("meAcct").textContent = pv ? "Google 帳號" : "學號＋密碼"; $("meMail").textContent = pv ? (authUser.email || "") : "";
+  paintMe();
+}
+function paintMe() {
+  const d = meDraft; $("bigAv").innerHTML = avHtml(d.av);
+  $("sideName").textContent = d.name || "（未填姓名）";
+  $("sideMeta").textContent = [me.cls, me.seat && me.seat + " 號"].filter(Boolean).join(" · ");
+  $("avRm").hidden = !d.av.img;
+  $("avGrid").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avc" data-k="${k}" aria-pressed="${!d.av.img && d.av.k === k}"><span class="mav">${avHtml({ k })}</span>${v.n}</button>`).join("");
+  const dirty = meDirty(); $("meSave").disabled = !dirty; $("meReset").hidden = !dirty;
+}
+["meName", "meNick"].forEach(id => $(id).addEventListener("input", () => {
+  if (!meDraft) return; meDraft.name = $("meName").value.trim().slice(0, 20); meDraft.nick = $("meNick").value.trim().slice(0, 20);
+  $("meMsg").textContent = ""; $("meName").classList.remove("bad"); paintMe();
+}));
+$("avGrid").onclick = e => { const b = e.target.closest("[data-k]"); if (!b || !meDraft) return; meDraft.av = { k: b.dataset.k }; $("meMsg").textContent = ""; paintMe(); };
+$("avRm").onclick = () => { if (!meDraft) return; meDraft.av = { k: meDraft.av.k }; paintMe(); };
+$("avFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !meDraft) return;
+  try {
+    const bmp = await createImageBitmap(f), sd = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 128;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 128, 128);
+    x.drawImage(bmp, (bmp.width - sd) / 2, (bmp.height - sd) / 2, sd, sd, 0, 0, 128, 128);
+    let img = "", q = 0.85; for (let i = 0; i < 5; i++) { img = c.toDataURL("image/jpeg", q); if (img.length <= 60000) break; q -= 0.15; }
+    meDraft.av = { k: meDraft.av.k, img }; $("meMsg").textContent = ""; paintMe();
+  } catch (er) { $("meMsg").textContent = "讀不到這張圖片，請換一張試試。"; }
+};
+$("meReset").onclick = () => { meDraft = null; $("meName").value = me.name; $("meNick").value = me.nick; $("meMsg").textContent = ""; renderMePage(); };
+$("meF").onsubmit = async e => {
+  e.preventDefault(); if (!me || !meDirty()) return; const d = meDraft;
+  if (!d.name) { $("meMsg").textContent = "請填寫姓名。"; $("meName").classList.add("bad"); $("meName").focus(); return; }
+  if (!d.nick) { $("meMsg").textContent = "請填寫展覽館暱稱。"; $("meNick").focus(); return; }
+  const now = Date.now(), up = { name: d.name, nick: d.nick, av: cleanAv(d.av), updatedAt: now };
+  if (d.name !== me.name) up.log = (me.log || []).concat({ at: now, ev: "name", t: `${me.name} → ${d.name}` }).slice(-400);
+  $("meSave").disabled = true; $("meMsg").textContent = "儲存中…";
+  try {
+    await setDoc(doc(fs, "students", sid), up, { merge: true });
+    if (d.nick !== me.nick) { const gx = await getDoc(doc(fs, "gidOf", sid)).catch(() => null); if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: d.nick }, { merge: true }).catch(() => { }); }
+    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (up.log) me.log = up.log;
+    meDraft = null; render(); $("meMsg").textContent = "✓ 已儲存";
+  } catch (er) { $("meMsg").textContent = "儲存失敗，請檢查網路後再試。"; paintMe(); }
+};
+
 $("avPick").onclick = e => { const b = e.target.closest("[data-av]"); if (!b) return; myAv = b.dataset.av; ls.set("ai-avatar", myAv); renderAvPick(); const m = $("wMe"); if (m) { m.innerHTML = AVSVG(myAv, AVC[myAv]) + "<i>你</i>"; place(m, W.me); } };
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
@@ -1341,6 +1411,7 @@ function route() {
   if (h === "hall") { page = "hall"; openSid = null; }
   else if (h.startsWith("booth-")) { page = "hall"; pendingBooth = h.slice(6); }
   else if (h === "plan") { page = "plan"; }
+  else if (h === "me") { page = "me"; }
   else if (h.startsWith("plan-")) { page = "plan"; if (pSel !== h.slice(5)) { flushPlan(); pSel = h.slice(5); pDraft = null; } }
   else if (h === "class" || h === "teacher") page = "class";
   else page = "hall";
@@ -1367,9 +1438,9 @@ function subscribe() {
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "students", sid), s => {
     if (!s.exists()) { me = null; render(); return; }
     const d = s.data(), first = !me;
-    me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
+    me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), av: cleanAv(d.av), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
-    if (first) { render(); logEnter(); beat(true); } else renderMine();
+    if (first) { render(); logEnter(); beat(true); } else { renderMine(); if (page === "me") render(); else { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; } }
   }));
   const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };
   unsubs.push(onSnapshot(collection(fs, "lessons"), s => { allLessons = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, term: tOf(x), o: +x.o || 0, title: str(x.title, 60) || "未命名課次", date: str(x.date, 20), brief: str(x.brief, 2000), open: !!x.open, fields: cleanQ(x.fields) }; }).sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); applyTerm(); renderTermBar(); reP(); if (page === "class") renderStage(); }, () => { }));
@@ -1378,7 +1449,7 @@ function subscribe() {
   if (role === "teacher") {
     unsubs.push(onSnapshot(collection(fs, "plans"), s => { plans = s.docs.map(normP); if (page === "plan") { const ta = document.activeElement; if (ta && ta.id === "tcIn") return; renderPlan(); } }, () => { }));
     unsubs.push(onSnapshot(collection(fs, "admins"), s => { admins = s.docs.map(d => { const x = d.data() || {}; return { email: d.id, name: str(x.name, 20), role: RL[x.role] ? x.role : "ta" }; }); if (page === "plan" && pTab === "adm") renderAdmins(); }, () => { }));
-    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
+    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), av: cleanAv(x.av), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
   unsubs.push(onSnapshot(collection(fs, "matches"), s => { matches = s.docs.map(d => { const x = d.data() || {}, num = (v, mx) => Math.max(0, Math.min(mx, Math.round(+v) || 0)); return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), nick: str(x.nick, 20), n: num(x.n, 20), miss: num(x.miss, 9999), ms: num(x.ms, 36e5), tries: num(x.tries, 999), h: Array.isArray(x.h) ? x.h.slice(-50).filter(y => y && typeof y === "object").map(y => ({ miss: num(y.miss, 9999), ms: num(y.ms, 36e5), at: num(y.at, 9e15) })) : [] }; }); renderMatch(); }, () => { }));

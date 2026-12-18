@@ -267,6 +267,34 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .saveSt{font-size:13px;color:var(--mut)}
 .req{color:var(--warn)}
 #printArea{display:none}
+.mechip[hidden]{display:none!important}
+.mechip{display:inline-flex;align-items:center;gap:8px;padding:0 14px 0 5px!important;border-radius:99px!important}
+.mav{width:32px;height:32px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#fff3e0;flex:none}
+.mav img,.bigav img{width:100%;height:100%;object-fit:cover}
+.mav svg{width:26px;height:36px;margin-top:6px}
+.me-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:820px){.me-grid{grid-template-columns:300px minmax(0,1fr);gap:40px}}
+.me-side{display:grid;gap:12px;align-content:start;justify-items:stretch;text-align:center}
+.bigav{width:148px;height:148px;border-radius:50%;margin:0 auto;overflow:hidden;display:grid;place-items:center;background:#fff3e0;box-shadow:0 0 0 4px var(--board),0 0 0 7px var(--ai)}
+.bigav svg{width:104px;height:146px;margin-top:22px}
+.me-nm{font-size:22px;font-weight:800;line-height:1.2}
+.me-meta{color:var(--mut);font-size:14px;margin-top:-8px}
+.upl{display:inline-flex;align-items:center}
+.avhd{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:10px;margin-top:6px}
+.avhd::before,.avhd::after{content:"";flex:1;border-top:1px solid var(--line)}
+.avgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.avc{all:unset;cursor:pointer;display:grid;justify-items:center;gap:2px;padding:8px 4px 6px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.avc .mav{width:48px;height:48px}.avc .mav svg{width:38px;height:53px;margin-top:9px}
+.avc[aria-pressed=true]{border-color:var(--ai);box-shadow:0 0 0 2px var(--ai);font-weight:700}
+.avc:focus-visible{outline:3px solid var(--acc)}
+.lock{position:relative;display:block}
+.lock input{background:var(--bg);color:var(--mut);padding-right:40px;cursor:not-allowed}
+.lock svg{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--mut)}
+.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.acct{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--bg)}
+.acct>span:first-child{color:var(--mut)}
+.me-form input.bad{border-color:#d33}
+.rav{display:inline-grid;vertical-align:middle;margin-right:6px;width:26px;height:26px}.rav svg{width:20px;height:28px;margin-top:5px}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:12pt}#printArea h2{page-break-before:always}#printArea h2:first-of-type{page-break-before:auto}}
 </style>
 
@@ -279,6 +307,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <button id="tabC" aria-pressed="false">課堂</button>
     <button id="tabP" aria-pressed="false" hidden>作業規劃</button>
     <span class="who" id="who"></span>
+    <button class="mechip" id="tabMe" aria-pressed="false" title="我的個人資料" hidden><span class="mav" id="chipAv"></span><span id="chipName"></span></button>
     <button id="logout" hidden>登出</button>
   </nav>
 </header>
@@ -338,6 +367,40 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   </section>
 
   <!-- 教師登入 -->
+  <!-- 學生個人資料 -->
+  <section id="mepage" class="art me-grid" hidden>
+    <div class="me-side">
+      <div class="bigav" id="bigAv"></div>
+      <div class="me-nm" id="sideName"></div>
+      <div class="me-meta" id="sideMeta"></div>
+      <div class="row" style="justify-content:center">
+        <label class="btn p upl">上傳照片<input type="file" id="avFile" accept="image/png,image/jpeg,image/webp" hidden></label>
+        <button class="btn" id="avRm" type="button" hidden>移除照片</button>
+      </div>
+      <p class="note" style="text-align:center;margin:0">照片會自動裁成正方形並壓縮。</p>
+      <div class="avhd">或選一個角色</div>
+      <div class="avgrid" id="avGrid"></div>
+      <p class="note" style="margin:0">頭像只會顯示在右上角和老師的學生名單，不會出現在公開的作品展覽館。</p>
+    </div>
+    <form class="ctl me-form" id="meF" novalidate>
+      <h2 style="margin:0">基本資料</h2>
+      <label>學號<span class="lock"><input id="meSid" readonly aria-readonly="true" tabindex="-1"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg></span>
+        <small class="note" style="margin:0">學號綁定你的登入帳號，不能自行修改。</small></label>
+      <label>姓名<input id="meName" maxlength="20" autocomplete="off">
+        <small class="note" style="margin:0">老師的學生名單和成績表會用這個名字。</small></label>
+      <div class="two">
+        <label>班級<span class="lock"><input id="meCls" readonly aria-readonly="true" tabindex="-1"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg></span></label>
+        <label>座號<span class="lock"><input id="meSeat" readonly aria-readonly="true" tabindex="-1"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg></span></label>
+      </div>
+      <small class="note" style="margin:-8px 0 0">學號、班級、座號由老師管理，有錯請找老師修改。</small>
+      <label>展覽館暱稱<input id="meNick" maxlength="20" autocomplete="off">
+        <small class="note" style="margin:0">公開的作品展覽館只會顯示暱稱，不會顯示姓名和學號。</small></label>
+      <div class="acct"><span>登入方式</span><b id="meAcct"></b><span class="note" style="margin:0" id="meMail"></span></div>
+      <div class="row"><button class="btn p" type="submit" id="meSave" disabled>儲存變更</button><button class="btn" type="button" id="meReset" hidden>取消</button><span id="meMsg" class="note" style="margin:0" role="status"></span></div>
+      <p class="note" style="margin:0">修改姓名會記錄在你的學習歷程裡，老師看得到改名前後的名字。</p>
+    </form>
+  </section>
+
   <section id="tauth" class="art login" hidden>
     <h2>教師登入</h2>
     <button class="btn p" id="tGoogle" type="button" style="width:100%">用 Google 帳號登入</button>

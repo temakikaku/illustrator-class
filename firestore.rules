@@ -46,8 +46,15 @@ service cloud.firestore {
       allow write: if isStaff();
     }
     // 學生資料與學習歷程：只有本人和老師能讀寫
+    // 學號、班級、座號由老師管理：學生自己只能在原本空白時填入，之後不能改
+    function keepF(f) { return request.resource.data.get(f, '') == resource.data.get(f, '') || resource.data.get(f, '') == ''; }
+    // 頭像：角色代號或 128px 照片（data URL），限制大小
+    function okAv() { return !request.resource.data.keys().hasAny(['av']) || (request.resource.data.av is map && request.resource.data.av.get('img', '') is string && request.resource.data.av.get('img', '').size() <= 60000); }
     match /students/{sid} {
-      allow read, write: if isStudent(sid) || isStaff();
+      allow read: if isStudent(sid) || isStaff();
+      allow create: if isStaff() || (isStudent(sid) && okAv());
+      allow update: if isStaff() || (isStudent(sid) && keepF('sid') && keepF('cls') && keepF('seat') && okAv());
+      allow delete: if isStaff();
     }
     // 線上狀態：學生寫自己的，老師讀全部
     match /presence/{sid} {
