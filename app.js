@@ -690,7 +690,8 @@ const AV_OLD = { person: "c19", cat: "c04", bear: "c05", chick: "c07", dino: "c2
 const avKey = k => AVATARS[k] ? k : AVATARS[AV_OLD[k]] ? AV_OLD[k] : "c19";
 const charImg = (k, cls = "") => `<img class="ch ${cls}" src="${AVATARS[avKey(k)].src}" alt="" draggable="false">`;
 let myAv = avKey(ls.get("ai-avatar", "c19"));
-const AVSVG = k => charImg(k);
+// 展覽館走路用：8 格走路動畫（img/walk/），第 0 格是站立姿勢
+const AVSVG = k => `<span class="sp" style="background-image:url(img/walk/${avKey(k)}.webp)"></span>`;
 // 手機（窄螢幕）：地圖不縮小，改用鏡頭跟著角色移動
 const wMobile = () => { const w = $("walk").clientWidth || innerWidth || 1000; return w < 700; };
 function wCols(n) { return wMobile() ? -1 : Math.max(2, Math.min(5, n)); }
