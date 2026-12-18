@@ -12,12 +12,12 @@
    PICTURE: 一條貝茲曲線，錨點就是關卡，目前關卡是被選取的實心錨點與控制把手
    COLOUR and TYPE: 剪貼板灰 + 白畫板，選取藍 #1473e6 為主，洋紅 #e0218a 為重點；Noto Sans TC
    LAYOUT: 頂部工具列；路徑關卡圖；下方大畫板放目前關卡；教師端多一欄控制與名單 */
-:root{color-scheme:light dark;--ai:#18b7be;--aidk:#072a40;--bg:light-dark(#f9f7f0,#051f30);--board:light-dark(#fff,#0a3149);--ink:light-dark(#072a40,#f9f7f0);--mut:light-dark(#4d6575,#a9c3cf);--line:light-dark(#dde5e4,#1b4a63);--sel:light-dark(#178ca4,#18b7be);--acc:light-dark(#072a40,#18b7be);--onacc:light-dark(#f9f7f0,#072a40);--warn:light-dark(#c8463a,#ff8a7a);--bar:light-dark(#f9f7f0,#072a40);--barink:light-dark(#072a40,#f9f7f0)}
+:root{color-scheme:light dark;--ai:#18b7be;--aidk:#072a40;--bg:light-dark(#f9f7f0,#051f30);--board:light-dark(#fff,#0a3149);--ink:light-dark(#072a40,#f9f7f0);--mut:light-dark(#4d6575,#a9c3cf);--line:light-dark(#dde5e4,#1b4a63);--sel:light-dark(#178ca4,#18b7be);--acc:light-dark(#072a40,#18b7be);--onacc:light-dark(#f9f7f0,#072a40);--warn:light-dark(#c8463a,#ff8a7a);--bar:#18b7be;--barink:#072a40}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px max(5vw,16px);background:var(--bar);color:var(--barink);border-bottom:0;box-shadow:0 6px 0 #178ca4}
-.top .who{color:var(--barink);opacity:.8}.top .tabs button:not([aria-pressed=true]){background:transparent;color:var(--barink);border-color:light-dark(#dde5e4,#ffffff33)}
+.top .who{color:var(--barink);opacity:.8}.top .tabs button:not([aria-pressed=true]){background:#ffffff2e;color:var(--barink);border-color:#072a4033}.top .tabs button[aria-pressed=true]{background:#072a40;border-color:#072a40;color:#f9f7f0}
 .brand{display:flex;gap:10px;align-items:center;font-weight:700}
 .logo{width:34px;height:34px;border-radius:7px;background:#072a40;color:#18b7be;border:2px solid #18b7be;display:grid;place-items:center;font-weight:900;font-size:15px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
@@ -136,9 +136,10 @@ details summary{cursor:pointer;color:var(--sel)}
 .lbs.z{overflow:auto;display:block;cursor:grab;place-items:initial}
 .lbs img{max-width:100%;max-height:100%;object-fit:contain;display:block;margin:auto;cursor:zoom-in;border-radius:6px;background:#fff;user-select:none;-webkit-user-drag:none}
 .lbs.z img{cursor:grab}
+.lbbar .btn.p,.top .btn.p{background:#072a40;border-color:#072a40;color:#f9f7f0}
 .lbbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom));background:var(--bar);color:var(--barink)}
 .lbtools{display:flex;gap:8px;align-items:center}#lbP{min-width:4em;text-align:center;font-size:14px}
-.lbbar .btn:not(.p){background:transparent;color:var(--barink);border-color:light-dark(#dde5e4,#ffffff33);font-size:20px;min-width:44px}
+.lbbar .btn:not(.p){background:transparent;color:var(--barink);border-color:#072a4033;font-size:20px;min-width:44px}
 .work .im{cursor:zoom-in}
 .zbtn{all:unset;display:block;cursor:zoom-in;border-radius:8px}.zbtn:focus-visible{outline:3px solid var(--acc)}
 .wfloor.rowm{background:linear-gradient(to bottom,light-dark(#fdfcf8,#072a40) 0,light-dark(#fdfcf8,#072a40) 272px,var(--aidk) 272px,var(--aidk) 280px,light-dark(#d4f0f1,#0b3a4f) 280px);background-size:auto;cursor:pointer}
