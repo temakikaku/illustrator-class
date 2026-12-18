@@ -138,7 +138,7 @@ document.addEventListener("click", e => {
 
 /* ---------- 文字雲 ---------- */
 let clouds = [], wcSeen = [new Set(), new Set()], wcLast = "";
-const WCC = ["#ff9a00", "var(--ink)", "#a34f00", "#7a4cd9", "#1a7f4a", "#d94f8a", "#2a8fa0", "#c0392b"];
+const WCC = ["#e0743a", "var(--ink)", "#4f74d9", "#7a4cd9", "#1a7f4a", "#d94f8a", "#2a8fa0", "#c0392b"];
 const normW = w => String(w || "").trim().replace(/\s+/g, " ").slice(0, 20);
 const wKey = w => w.toLowerCase();
 function cloudCounts(aid) {
@@ -687,16 +687,16 @@ const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
 const LEGS = c => `<ellipse cx="20" cy="53" rx="11" ry="3" fill="#0003"/><rect class="l1" x="13" y="38" width="6" height="13" rx="3" fill="${c}"/><rect class="l2" x="21" y="38" width="6" height="13" rx="3" fill="${c}"/>`;
 // 動物用的短腿：身體整體往下移，腿只露出一小截
 const SHORT = (c, body) => `<ellipse cx="20" cy="53" rx="11" ry="3" fill="#0003"/><rect class="l1" x="12.5" y="43" width="7" height="8" rx="3.5" fill="${c}"/><rect class="l2" x="20.5" y="43" width="7" height="8" rx="3.5" fill="${c}"/><g transform="translate(0 5)">${body}</g>`;
-const EYES = (y, c = "#330000") => `<circle cx="16.5" cy="${y}" r="1.6" fill="${c}"/><circle cx="23.5" cy="${y}" r="1.6" fill="${c}"/>`;
+const EYES = (y, c = "#2a1a10") => `<circle cx="16.5" cy="${y}" r="1.6" fill="${c}"/><circle cx="23.5" cy="${y}" r="1.6" fill="${c}"/>`;
 const AVATARS = {
-  person: { n: "小人", d: (a, b) => `${LEGS("#330000")}<rect x="10" y="22" width="20" height="18" rx="7" fill="${a}"/><rect x="6" y="24" width="5" height="12" rx="2.5" fill="${a}"/><rect x="29" y="24" width="5" height="12" rx="2.5" fill="${a}"/><circle cx="20" cy="13" r="10" fill="#f6d2b0"/><path d="M10 12a10 10 0 0 1 20 0q-4-5-10-4t-10 4z" fill="${b}"/>${EYES(14)}` },
+  person: { n: "小人", d: (a, b) => `${LEGS("#2f3f6b")}<rect x="10" y="22" width="20" height="18" rx="7" fill="${a}"/><rect x="6" y="24" width="5" height="12" rx="2.5" fill="${a}"/><rect x="29" y="24" width="5" height="12" rx="2.5" fill="${a}"/><circle cx="20" cy="13" r="10" fill="#f6d2b0"/><path d="M10 12a10 10 0 0 1 20 0q-4-5-10-4t-10 4z" fill="${b}"/>${EYES(14)}` },
   cat: { n: "貓咪", d: (a, b) => SHORT(b, `<path d="M31 36q9-2 6-12" stroke="${a}" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="20" cy="33" rx="11" ry="9" fill="${a}"/><path d="M9 10 11 0 17 6zM31 10 29 0 23 6z" fill="${a}"/><circle cx="20" cy="15" r="11" fill="${a}"/><ellipse cx="20" cy="18.5" rx="4" ry="2.6" fill="#fff8ef"/>${EYES(14)}<path d="M19 18h2l-1 1.2z" fill="#e0607e"/><path d="M8 17h6M8 20l6-1.5M32 17h-6M32 20l-6-1.5" stroke="${b}" stroke-width=".8"/>`) },
   bear: { n: "小熊", d: (a, b) => SHORT(b, `<ellipse cx="20" cy="33" rx="12" ry="10" fill="${a}"/><ellipse cx="20" cy="35" rx="6" ry="5" fill="#fff8ef" opacity=".7"/><circle cx="11" cy="6" r="4.5" fill="${a}"/><circle cx="29" cy="6" r="4.5" fill="${a}"/><circle cx="20" cy="15" r="11" fill="${a}"/><ellipse cx="20" cy="19" rx="5" ry="3.6" fill="#fff8ef"/>${EYES(13.5)}<ellipse cx="20" cy="17.8" rx="1.8" ry="1.2" fill="#330000"/>`) },
   chick: { n: "小雞", d: (a, b) => SHORT("#f08c00", `<ellipse cx="20" cy="27" rx="14" ry="15" fill="${a}"/><path d="M6 27q-5 3-1 8 4-2 4-6zM34 27q5 3 1 8-4-2-4-6z" fill="${a}" stroke="${b}" stroke-width=".6"/><path d="M18 5q2-6 5 0" stroke="${a}" stroke-width="3" fill="none" stroke-linecap="round"/>${EYES(21)}<path d="M17 25h6l-3 4z" fill="#f08c00"/><circle cx="12" cy="26" r="2.2" fill="#ff8c8c" opacity=".6"/><circle cx="28" cy="26" r="2.2" fill="#ff8c8c" opacity=".6"/>`) },
   dino: { n: "小恐龍", d: (a, b) => SHORT(b, `<path d="M30 38q10 0 9-10-4 6-10 5z" fill="${a}"/><path d="M12 9l3-5 3 4 3-5 3 4 3-4 2 6z" fill="${b}"/><rect x="9" y="7" width="22" height="34" rx="11" fill="${a}"/><ellipse cx="20" cy="31" rx="7" ry="8" fill="#fff8ef" opacity=".55"/>${EYES(16)}<path d="M16 21q4 3 8 0" stroke="#330000" stroke-width="1.4" fill="none" stroke-linecap="round"/>`) },
   penguin: { n: "企鵝", d: (a, b) => SHORT("#f08c00", `<ellipse cx="20" cy="26" rx="14" ry="17" fill="${b}"/><path d="M6 24q-4 8 1 12l2-10zM34 24q4 8-1 12l-2-10z" fill="${b}"/><ellipse cx="20" cy="29" rx="9" ry="12" fill="#fff8ef"/><ellipse cx="20" cy="15" rx="9" ry="7" fill="#fff8ef"/>${EYES(15, b)}<path d="M18 18h4l-2 3z" fill="#f08c00"/><path d="M8 34q12 5 24 0" stroke="${a}" stroke-width="3" fill="none"/>`) }
 };
-const AVC = { person: ["#ff9a00", "#330000"], cat: ["#ff9a00", "#330000"], bear: ["#b5651d", "#4a2410"], chick: ["#ffd23f", "#8a5a00"], dino: ["#3fb27f", "#1d5c3f"], penguin: ["#ff9a00", "#2a2a3a"] };
+const AVC = { person: ["#f08a4b", "#5a260c"], cat: ["#f7a872", "#5a260c"], bear: ["#b5651d", "#4a2410"], chick: ["#ffd23f", "#8a5a00"], dino: ["#3fb27f", "#1d5c3f"], penguin: ["#7fa6ff", "#1f2a44"] };
 const NPCC = [["#5b8def", "#13306b"], ["#d94f8a", "#4a0f2a"], ["#9b6bd6", "#2a1450"], ["#ef6b4a", "#4a1408"], ["#33b5c4", "#0b3a40"]];
 let myAv = AVATARS[ls.get("ai-avatar", "person")] ? ls.get("ai-avatar", "person") : "person";
 const AVSVG = (k, c) => `<svg viewBox="0 0 40 56" width="40" height="56" aria-hidden="true"><g class="bd">${AVATARS[k].d(c[0], c[1])}</g></svg>`;
