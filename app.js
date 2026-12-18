@@ -732,7 +732,7 @@ function renderWalk(bs) {
       + `<div class="wdoor" style="left:${WG.w / 2 - 50}px;top:${WG.h - 22}px">入口</div>`
       + `<div class="wp me" id="wMe">${AVSVG(myAv, AVC[myAv])}<i>你</i></div>`
       + (RM() ? "" : [0, 1, 2].map(k => { const ks = Object.keys(AVATARS), kk = ks[(hallI * 3 + k * 2 + 1) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk, NPCC[(hallI + k) % NPCC.length])}</div>`; }).join(""));
-    if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y) || (WG.row && W.me.y !== WG.floor) || (!WG.row && W.me.y === RW.FLOOR && WG.h !== RW.H)) { W.me.x = WG.row ? RW.M / 2 + 10 : WG.w / 2; W.me.y = WG.row ? WG.floor : WG.aisles[WG.aisles.length - 1]; W.me.path = []; wHall = hallI; }
+    if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y) || (WG.row && W.me.y !== WG.floor) || (!WG.row && W.me.y === RW.FLOOR && WG.h !== RW.H)) { W.me.x = WG.row ? RW.M / 2 + 10 : WG.w / 2; W.me.y = WG.row ? WG.floor : WG.h - 30; W.me.path = []; wHall = hallI; }
     W.npcs = RM() ? [] : WG.row ? [0, 1, 2].map(k => ({ x: WG.w * (0.3 + k * 0.25), y: WG.floor, dir: 1, walk: false, path: [], wait: 1 + k })) : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
     $("wChips").innerHTML = WG.row ? bs.map((b, i) => `<button type="button" class="wchip" data-wj="${i}"><b>${esc(b.code.slice(5))}</b> ${esc(b.name)}</button>`).join("") : "";
     wFit(); drawWalk(); wCheckNear(); wCtl();
