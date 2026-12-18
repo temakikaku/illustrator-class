@@ -1,0 +1,50 @@
+# 每次推送到 main，且 firestore.rules 有變動時，自動把安全規則發布到 Firebase。
+# 網站本身（index.html、app.js…）由 GitHub Pages 自動更新，不需要這個流程。
+# 需要一個 Repository secret：FIREBASE_SERVICE_ACCOUNT（服務帳戶金鑰 JSON 的完整內容）。
+name: 發布 Firestore 安全規則
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firebase.json
+      - .github/workflows/deploy-firestore-rules.yml
+  workflow_dispatch:
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 寫入服務帳戶金鑰
+        id: key
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA_JSON" ]; then
+            echo "::warning::還沒設定 FIREBASE_SERVICE_ACCOUNT secret，這次先略過發布。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: 發布規則到 Firebase
+        if: steps.key.outputs.ready == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@latest deploy --only firestore:rules --project illustrator-class --non-interactive
+
+      - name: 刪除金鑰檔
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

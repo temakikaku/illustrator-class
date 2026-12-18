@@ -1,0 +1,195 @@
+rules_version = '2';
+// Illustrator 課堂互動平台：Firestore 安全規則
+// 主要管理員寫在 bootOwner() 裡。其他老師或助教，請登入網站在「作業規劃 → 管理員」新增，不用再改這份規則。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function studentDomain() { return 'students.illustrator-class.app'; }
+    function signedIn() { return request.auth != null; }
+    function hasEmail() { return signedIn() && request.auth.token.email is string; }
+    // 主要管理員（固定名單，和 firebase-config.js 的 TEACHER_EMAILS 一致）
+    function bootOwner() { return hasEmail() && request.auth.token.email.lower() in ['temaki@gmail.com']; }
+    function adminPath() { return /databases/$(database)/documents/admins/$(request.auth.token.email.lower()); }
+    function adminRole() { return hasEmail() && exists(adminPath()) ? get(adminPath()).data.role : ''; }
+    function isOwner() { return bootOwner() || adminRole() == 'owner'; }
+    // 老師：可管理課堂、課次、題目
+    function isTeacher() { return isOwner() || adminRole() == 'teacher'; }
+    // 老師或助教：可看全班資料、回饋、管理留言
+    function isStaff() { return isTeacher() || adminRole() == 'ta'; }
+    function pwAcct() { return hasEmail() && request.auth.token.email.split('@')[1] == studentDomain(); }
+    function claimPath(sid) { return /databases/$(database)/documents/claims/$(sid); }
+    // 這個登入帳號是否已綁定到該學號
+    function isStudent(sid) { return signedIn() && exists(claimPath(sid)) && get(claimPath(sid)).data.uid == request.auth.uid; }
+    // 老師，或已完成學號綁定的學生
+    function member() { return isStaff() || (signedIn() && exists(/databases/$(database)/documents/links/$(request.auth.uid))); }
+
+    // 學號綁定：一個學號只能被一個帳號領取；學號＋密碼帳號只能領取自己的學號
+    match /claims/{sid} {
+      allow read: if isStaff();
+      allow create: if signedIn()
+        && sid.matches('^[a-z0-9]{1,20}$')
+        && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/links/$(request.auth.uid))
+        && (!pwAcct() || request.auth.token.email.split('@')[0] == sid);
+      allow delete: if isTeacher();
+    }
+    // 帳號 → 學號 對照
+    match /links/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isStaff();
+      allow create: if signedIn() && request.auth.uid == uid
+        && get(claimPath(request.resource.data.sid)).data.uid == uid;
+      allow delete: if isTeacher();
+    }
+
+    // 目前關卡、活動清單、展覽館設定、目前學期（live/term）：大家可讀，只有老師能改
+    match /live/{d} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    // 學生資料與學習歷程：只有本人和老師能讀寫
+    match /students/{sid} {
+      allow read, write: if isStudent(sid) || isStaff();
+    }
+    // 線上狀態：學生寫自己的，老師讀全部
+    match /presence/{sid} {
+      allow read: if isStaff();
+      allow write: if isStudent(sid);
+    }
+    // ===== 作品展覽館（公開瀏覽） =====
+    // 公開資料只用匿名攤位代號 g；學號只存在 gidOf / gmap，訪客讀不到
+    function gmapPath(g) { return /databases/$(database)/documents/gmap/$(g); }
+    function gOwner(g) { return g is string && existsAfter(gmapPath(g)) && isStudent(getAfter(gmapPath(g)).data.sid); }
+    function guestOn() { return !exists(/databases/$(database)/documents/live/hall) || get(/databases/$(database)/documents/live/hall).data.get('guest', true) == true; }
+    function shortStr(v, n) { return v is string && v.size() <= n; }
+
+    // 學號 → 攤位代號（只有本人和老師可讀；每個學號只能建立一次）
+    match /gidOf/{sid} {
+      allow read: if isStudent(sid) || isStaff();
+      allow create: if (isStudent(sid) || isStaff())
+        && request.resource.data.keys().hasOnly(['g'])
+        && request.resource.data.g is string
+        && getAfter(gmapPath(request.resource.data.g)).data.sid == sid;
+      allow delete: if isTeacher();
+    }
+    // 攤位代號 → 學號（只有老師可讀）
+    match /gmap/{g} {
+      allow read: if isStaff();
+      allow create: if (isStudent(request.resource.data.sid) || isStaff())
+        && request.resource.data.keys().hasOnly(['sid'])
+        && getAfter(/databases/$(database)/documents/gidOf/$(request.resource.data.sid)).data.g == g;
+      allow delete: if isTeacher();
+    }
+    // 攤位：暱稱、班級、座號、介紹
+    match /gal/{g} {
+      allow read: if true;
+      allow create, update: if (gOwner(g) || isStaff())
+        && request.resource.data.keys().hasOnly(['name', 'cls', 'seat', 'intro'])
+        && shortStr(request.resource.data.name, 20) && shortStr(request.resource.data.get('cls', ''), 20)
+        && shortStr(request.resource.data.get('seat', ''), 6) && shortStr(request.resource.data.get('intro', ''), 400);
+      allow delete: if isStaff();
+    }
+    // 作品（縮圖＋說明）與作品大圖
+    match /gworks/{id} {
+      allow read: if true;
+      allow create: if (gOwner(request.resource.data.g) || isStaff())
+        && request.resource.data.keys().hasOnly(['g', 't', 'd', 'thumb', 'at', 'term', 'cls'])
+        && shortStr(request.resource.data.t, 40) && shortStr(request.resource.data.d, 300)
+        && shortStr(request.resource.data.get('term', ''), 12) && shortStr(request.resource.data.get('cls', ''), 20)
+        && request.resource.data.thumb is string && request.resource.data.thumb.size() < 80000;
+      // 老師修改學生班級時，同步更新作品上的班級
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cls'])
+        && shortStr(request.resource.data.cls, 20);
+      allow delete: if gOwner(resource.data.g) || isStaff();
+    }
+    match /gimgs/{id} {
+      allow read: if true;
+      allow create: if (gOwner(request.resource.data.g) || isStaff())
+        && request.resource.data.keys().hasOnly(['g', 'img'])
+        && request.resource.data.img is string && request.resource.data.img.size() < 1000000;
+      allow delete: if gOwner(resource.data.g) || isStaff();
+    }
+    // 點評：同學與老師（guest=false），路人不用登入（guest=true，老師可關閉）
+    match /gcomments/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['booth', 'work', 'by', 'name', 'text', 'stars', 'at', 'guest'])
+        && shortStr(request.resource.data.booth, 64) && shortStr(request.resource.data.work, 64)
+        && shortStr(request.resource.data.name, 20)
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200
+        && request.resource.data.stars is int && request.resource.data.stars >= 0 && request.resource.data.stars <= 5
+        && request.resource.data.at is number
+        && (
+          isStaff()
+          || (member() && request.resource.data.guest == false && request.resource.data.by == request.auth.uid)
+          || (guestOn() && request.resource.data.guest == true && request.resource.data.by == '')
+        );
+      allow delete: if (signedIn() && resource.data.by == request.auth.uid) || isStaff();
+    }
+
+    // 舊版展覽館資料（以學號為主）：只供老師搬移到新格式，之後會清空
+    match /booths/{sid} {
+      allow read: if member();
+      allow delete: if isStaff();
+    }
+    match /works/{id} {
+      allow read: if member();
+      allow delete: if isStaff();
+    }
+    match /workImgs/{id} {
+      allow read: if member();
+      allow delete: if isStaff();
+    }
+    match /comments/{id} {
+      allow read: if member();
+      allow delete: if isStaff();
+    }
+    // 文字雲：學生送出自己的關鍵字（每人每個活動一份，最多 3 個詞），班上成員可看彙整結果
+    function wordOk(l, i) { return l.size() <= i || (l[i] is string && l[i].size() > 0 && l[i].size() <= 20); }
+    match /clouds/{id} {
+      allow read: if member();
+      allow create, update: if isStudent(request.resource.data.sid)
+        && id == request.resource.data.act + '__' + request.resource.data.sid
+        && request.resource.data.keys().hasOnly(['act', 'sid', 'words', 'at'])
+        && request.resource.data.words is list && request.resource.data.words.size() <= 3
+        && wordOk(request.resource.data.words, 0) && wordOk(request.resource.data.words, 1) && wordOk(request.resource.data.words, 2);
+      allow delete: if isStaff() || isStudent(resource.data.sid);
+    }
+    // 配對遊戲：學生存自己的成績（每人每個活動一份：最佳成績＋最近 50 次紀錄），班上成員可讀排行
+    function intIn(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+    match /matches/{id} {
+      allow read: if member();
+      allow create, update: if isStudent(request.resource.data.sid)
+        && id == request.resource.data.act + '__' + request.resource.data.sid
+        && request.resource.data.keys().hasOnly(['act', 'sid', 'nick', 'n', 'miss', 'ms', 'tries', 'h', 'at'])
+        && (!('nick' in request.resource.data) || (request.resource.data.nick is string && request.resource.data.nick.size() <= 20))
+        && (!('h' in request.resource.data) || (request.resource.data.h is list && request.resource.data.h.size() <= 50))
+        && intIn(request.resource.data.n, 1, 20) && intIn(request.resource.data.miss, 0, 9999)
+        && intIn(request.resource.data.ms, 0, 3600000) && intIn(request.resource.data.tries, 1, 999);
+      allow delete: if isStaff() || isStudent(resource.data.sid);
+    }
+    // 管理員名單：本人和管理員可讀，只有主要管理員能改
+    match /admins/{email} {
+      allow read: if (hasEmail() && request.auth.token.email.lower() == email) || isStaff();
+      allow write: if isOwner();
+    }
+    // 課次與題目：登入成員可讀，老師可改
+    match /lessons/{lid} {
+      allow read: if member();
+      allow write: if isTeacher();
+    }
+    // 作業規劃：學生寫自己的；老師和助教可讀全部並寫回饋（tc）
+    match /plans/{pid} {
+      allow read: if isStaff() || isStudent(resource.data.sid);
+      allow create: if isStaff() || (
+        isStudent(request.resource.data.sid)
+        && pid == request.resource.data.sid + '__' + request.resource.data.lid
+        && !('tc' in request.resource.data));
+      allow update: if isStaff() || (
+        isStudent(resource.data.sid)
+        && request.resource.data.sid == resource.data.sid
+        && request.resource.data.lid == resource.data.lid
+        && request.resource.data.get('tc', '') == resource.data.get('tc', '')
+        && request.resource.data.get('tcAt', 0) == resource.data.get('tcAt', 0));
+      allow delete: if isTeacher();
+    }
+  }
+}
