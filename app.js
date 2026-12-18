@@ -935,7 +935,7 @@ $("myWorks").onclick = e => {
 };
 
 /* ---------- 作業規劃（學習歷程） ---------- */
-const QT = { short: "簡答（一行）", long: "詳答（多行）", image: "上傳圖片", colors: "配色色票", checks: "勾選清單", steps: "步驟與時間表", url: "網址連結", work: "選擇展覽館作品" };
+const QT = { short: "簡答（一行）", long: "詳答（多行）", image: "上傳圖片", colors: "配色色票", checks: "勾選清單", radio: "單選題", steps: "步驟與時間表", url: "網址連結", work: "選擇展覽館作品" };
 const DEFAULT_Q = [
   { label: "這次的主題與目標", hint: "你要做什麼？完成後希望達到什麼效果？", type: "long", sec: "A", req: true },
   { label: "延續上一次：要保留、改進或延伸什麼", hint: "對照上一堂的反思和老師回饋", type: "long", sec: "A", req: false },
@@ -992,6 +992,7 @@ function fieldInput(q, v, ro) {
     case "image": return `${typeof v === "string" && v.startsWith("data:image/") ? `<img class="imgp" src="${esc(v)}" alt="${esc(q.label)}">` : `<div class="note" style="margin:0">尚未上傳</div>`}${ro ? "" : `<div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">上傳圖片<input type="file" accept="image/png,image/jpeg,image/webp" data-img="${id}" hidden></label>${v ? `<button class="btn" data-imgx="${id}" type="button">移除</button>` : ""}<span class="note" style="margin:0">會自動壓縮</span></div>`}`;
     case "colors": { const a = Array.isArray(v) ? v.filter(c => /^#[0-9a-f]{6}$/i.test(c)) : []; return `<div class="sw">${a.map((c, i) => `<i style="background:${c}" title="${c}"></i>${ro ? "" : `<button class="x" data-cx="${id}|${i}" type="button" aria-label="移除 ${c}">✕</button>`}`).join("")}${ro ? (a.length ? "" : `<span class="note" style="margin:0">未填寫</span>`) : `<label class="btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">＋ 新增顏色<input type="color" data-cadd="${id}" style="width:32px;height:28px;padding:0;border:0;min-height:0"></label>`}</div>`; }
     case "checks": { const a = Array.isArray(v) ? v : []; return `<div class="tg">${q.opts.map(o => `<label class="${a.includes(o) ? "on" : ""}"><input type="checkbox" data-chk="${id}" value="${esc(o)}"${a.includes(o) ? " checked" : ""}${dis}>${esc(o)}</label>`).join("") || `<span class="note">老師尚未設定選項</span>`}</div>`; }
+    case "radio": { const cur = typeof v === "string" ? v : ""; return `<div class="tg" role="radiogroup">${q.opts.map(o => `<label class="${o === cur ? "on" : ""}"><input type="radio" name="r_${id}" data-f="${id}" value="${esc(o)}"${o === cur ? " checked" : ""}${dis}>${esc(o)}</label>`).join("") || `<span class="note">老師尚未設定選項</span>`}</div>`; }
     case "steps": { const a = Array.isArray(v) && v.length ? v : (ro ? [] : [{ t: "", m: "" }]); const tot = a.reduce((s, r) => s + (+r.m || 0), 0);
       return `<div class="scroll"><table class="steps"><thead><tr><th>步驟</th><th style="width:100px">預計分鐘</th>${ro ? "" : "<th style='width:50px'></th>"}</tr></thead><tbody>${a.map((r, i) => `<tr><td><input data-st="${id}|${i}|t" value="${esc(r.t || "")}" maxlength="80"${dis}></td><td><input data-st="${id}|${i}|m" value="${esc(r.m || "")}" inputmode="numeric" maxlength="4"${dis}></td>${ro ? "" : `<td><button class="x lnk" data-sx="${id}|${i}" type="button" aria-label="刪除步驟">✕</button></td>`}</tr>`).join("")}</tbody></table></div>${ro ? "" : `<div><button class="btn" data-sadd="${id}" type="button">＋ 新增步驟</button> <span class="note">合計 ${tot} 分鐘</span></div>`}`; }
     case "work": { const gg = gFor(ro ? pvSel?.sid : sid), my = gg ? works.filter(w => w.g === gg) : []; const w = my.find(x => x.id === v);
@@ -1050,7 +1051,7 @@ function savePlan(submit) {
 }
 $("pEd").addEventListener("input", e => {
   const t = e.target; if (!pDraft) return; const A = pDraft.a;
-  if (t.dataset.f) { A[t.dataset.f] = t.value; markDirty(); }
+  if (t.dataset.f) { A[t.dataset.f] = t.value; if (t.type === "radio") t.closest(".tg").querySelectorAll("label").forEach(lb => lb.classList.toggle("on", lb.contains(t))); markDirty(); }
   else if (t.dataset.st) { const [f, i, k] = t.dataset.st.split("|"); A[f] = Array.isArray(A[f]) && A[f].length ? A[f] : [{ t: "", m: "" }]; A[f][+i] = { ...A[f][+i], [k]: t.value }; markDirty(); }
 });
 $("pEd").addEventListener("change", async e => {
@@ -1189,14 +1190,15 @@ function renderEdBox() {
       <label class="full">提示文字（選填）<input id="qH" maxlength="160" value="${esc(v.hint)}"></label>
       <label>題型<select id="qTy">${Object.entries(QT).map(([k, t]) => `<option value="${k}"${k === v.type ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <label>放在<select id="qS"><option value="A"${v.sec === "A" ? " selected" : ""}>課前規劃</option><option value="B"${v.sec === "B" ? " selected" : ""}>課後反思</option></select></label>
-      <label class="full" id="qOw"${v.type === "checks" ? "" : " hidden"}>勾選項目（一行一個）<textarea id="qO">${esc(v.opts.join("\n"))}</textarea></label>
+      <label class="full" id="qOw"${v.type === "checks" || v.type === "radio" ? "" : " hidden"}><span id="qOt">${v.type === "radio" ? "單選選項（一行一個，學生只能選一個）" : "勾選項目（一行一個）"}</span><textarea id="qO">${esc(v.opts.join("\n"))}</textarea></label>
       <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="qR" style="width:auto;min-height:0"${v.req ? " checked" : ""}>提交前必填</label>
       <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="qC" style="width:auto;min-height:0"${v.carry ? " checked" : ""}>把答案帶到下一堂的最上方</label></div>
       <div class="row" style="margin-top:14px;justify-content:space-between">${q ? `<button class="btn" type="button" id="qDel">刪除這題</button>` : "<span></span>"}<div class="row"><button class="btn" type="button" id="qX">取消</button><button class="btn p" type="submit">儲存</button></div></div><div class="err" id="qErr"></div></form>`;
-    $("qTy").onchange = e => { $("qOw").hidden = e.target.value !== "checks"; };
+    $("qTy").onchange = e => { const t = e.target.value; $("qOw").hidden = t !== "checks" && t !== "radio"; $("qOt").textContent = t === "radio" ? "單選選項（一行一個，學生只能選一個）" : "勾選項目（一行一個）"; };
     $("qX").onclick = () => { qEd = null; renderLessonsAdmin(); };
     $("qF").onsubmit = e => { e.preventDefault();
       const nq = cleanQ([{ id: q ? q.id : fid(), label: $("qL").value.trim(), hint: $("qH").value.trim(), type: $("qTy").value, sec: $("qS").value, req: $("qR").checked, carry: $("qC").checked, opts: $("qO").value.split("\n").map(x => x.trim()).filter(Boolean) }])[0];
+      if (nq.type === "radio" && nq.opts.length < 2) { $("qErr").textContent = "單選題至少要有兩個選項（一行一個）。"; return; }
       const fields = q ? l.fields.map(x => x.id === q.id ? nq : x) : l.fields.concat(nq);
       saveLesson({ ...l, fields }).then(() => { qEd = null; renderLessonsAdmin(); }).catch(() => $("qErr").textContent = "儲存失敗，請確認你有老師權限。"); };
     if (q) $("qDel").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "確定刪除？"; return; } saveLesson({ ...l, fields: l.fields.filter(x => x.id !== q.id) }).then(() => { qEd = null; renderLessonsAdmin(); }); };
@@ -1244,7 +1246,7 @@ $("admF").onsubmit = e => { e.preventDefault(); $("admErr").textContent = "";
 
 /* 批次建立：從 Excel／Google 試算表貼上多筆，或從其他學期複製 */
 let bk = null; // { kind: "les" | "q" | "copy", text, src }
-const TYPE_ALIAS = Object.fromEntries(Object.entries(QT).flatMap(([k, v]) => [[k, k], [v, k], [v.replace(/（.*）/, ""), k]]).concat([["簡答", "short"], ["詳答", "long"], ["圖片", "image"], ["上傳", "image"], ["配色", "colors"], ["色票", "colors"], ["勾選", "checks"], ["清單", "checks"], ["步驟", "steps"], ["時間表", "steps"], ["網址", "url"], ["連結", "url"], ["作品", "work"]]));
+const TYPE_ALIAS = Object.fromEntries(Object.entries(QT).flatMap(([k, v]) => [[k, k], [v, k], [v.replace(/（.*）/, ""), k]]).concat([["簡答", "short"], ["詳答", "long"], ["圖片", "image"], ["上傳", "image"], ["配色", "colors"], ["色票", "colors"], ["勾選", "checks"], ["清單", "checks"], ["單選", "radio"], ["選擇題", "radio"], ["步驟", "steps"], ["時間表", "steps"], ["網址", "url"], ["連結", "url"], ["作品", "work"]]));
 const typeOf = t => { t = String(t || "").trim(); if (!t) return "long"; if (TYPE_ALIAS[t]) return TYPE_ALIAS[t]; const k = Object.keys(TYPE_ALIAS).find(a => a.length > 1 && t.includes(a)); return k ? TYPE_ALIAS[k] : "long"; };
 const yes = v => /^(是|要|必填|v|y|yes|true|1|✓|✔|o)$/i.test(String(v || "").trim());
 function splitRows(text) {
@@ -1267,7 +1269,7 @@ function parseLes(text) {
 }
 function parseQ(text) {
   let rows = splitRows(text); if (rows.length && /題目|問題|label/i.test(rows[0][0]) && rows.length > 1) rows = rows.slice(1);
-  return rows.slice(0, 40).map(r => { const type = typeOf(r[2]); return { label: str(r[0], 80), hint: str(r[1], 160), type, sec: /後|反思|B/i.test(r[3] || "") ? "B" : "A", req: yes(r[4]), carry: false, opts: type === "checks" ? String(r[5] || "").split(/[、,，;；\/]/).map(x => x.trim()).filter(Boolean).slice(0, 30) : [] }; }).filter(q => q.label);
+  return rows.slice(0, 40).map(r => { const type = typeOf(r[2]); return { label: str(r[0], 80), hint: str(r[1], 160), type, sec: /後|反思|B/i.test(r[3] || "") ? "B" : "A", req: yes(r[4]), carry: false, opts: type === "checks" || type === "radio" ? String(r[5] || "").split(/[、,，;；\/]/).map(x => x.trim()).filter(Boolean).slice(0, 30) : [] }; }).filter(q => q.label);
 }
 function renderBulk() {
   const box = $("edBox");
@@ -1285,7 +1287,7 @@ function renderBulk() {
   } else {
     const L = bk.kind === "q" ? lessons.find(x => x.id === qLesson) : null;
     const rows = bk.kind === "les" ? parseLes(bk.text) : parseQ(bk.text);
-    const head = bk.kind === "les" ? ["課次名稱", "日期", "作業說明"] : ["題目", "提示", "題型", "課前／課後", "必填", "勾選選項"];
+    const head = bk.kind === "les" ? ["課次名稱", "日期", "作業說明"] : ["題目", "提示", "題型", "課前／課後", "必填", "選項（勾選／單選）"];
     const sample = bk.kind === "les" ? "吉祥物設計\t12/10\t用鋼筆工具畫出角色\n海報設計\t12/17\t延續吉祥物做活動海報" : "這次的主題與目標\t你要做什麼？\t詳答\t課前\t是\n草圖\t上傳手繪草圖\t上傳圖片\t課前\n預計使用的工具\t\t勾選清單\t課前\t\t鋼筆工具、漸層、文字工具\n下次想改進的地方\t\t詳答\t課後";
     box.innerHTML = `<h2>${bk.kind === "les" ? "一次貼上多個課次" : `一次貼上多個題目${L ? `<br><small class="note">加到第 ${lessonNo(L)} 堂「${esc(L.title)}」</small>` : ""}`}</h2>
       <p class="note" style="margin-top:0">在 Excel 或 Google 試算表選取多列，複製後貼到下面，<b>一列就是一${bk.kind === "les" ? "個課次" : "題"}</b>。欄位順序：${head.join("、")}，只有第一欄必填。也可以每行打一個${bk.kind === "les" ? "課次名稱" : "題目"}。</p>
