@@ -509,6 +509,7 @@ $("ef").onsubmit = e => {
 /* ---------- 作品展覽館（公開瀏覽，不需登入） ---------- */
 // 公開資料只用匿名攤位代號 g，學號只存在 gidOf/gmap（不公開）
 const okId = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x);
+let cAuth = {}; // 點評 id → 作者 { by, sid, name }：老師拿到全部，學生只拿到自己的
 let gal = [], myG = null, gOfSid = {}, sidOfG = {}, hallCfg = { guest: true }, hallStarted = false;
 const isMember = () => role === "teacher" || (role === "student" && !!me);
 const gFor = s => s === sid ? myG : gOfSid[s] || null;
@@ -559,11 +560,30 @@ async function migrateHall() {
     }
     for (const d of oc.docs) {
       const x = d.data() || {}, g = gm[str(x.booth, 20)];
-      if (g) await setDoc(doc(fs, "gcomments", d.id), { booth: g, work: str(x.work, 64), by: str(x.by, 128), name: x.name === "老師" ? "老師" : (nickOf[str(x.sid, 20)] || "同學"), text: str(x.text, 200) || "（空白）", stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || Date.now(), guest: false });
+      const t = x.name === "老師", base = { booth: g, work: str(x.work, 64), text: str(x.text, 200) || "（空白）", stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || Date.now(), guest: false };
+      if (g && t) await setDoc(doc(fs, "gcomments", d.id), { ...base, by: str(x.by, 128), name: "老師" });
+      else if (g) { const b = writeBatch(fs); b.set(doc(fs, "gcomments", d.id), { ...base, by: "", name: "同學" }); b.set(doc(fs, "gcauthors", d.id), { by: str(x.by, 128), sid: str(x.sid, 20), name: nickOf[str(x.sid, 20)] || "" }); await b.commit(); }
       await deleteDoc(doc(fs, "comments", d.id));
     }
     for (const d of ob.docs) await deleteDoc(doc(fs, "booths", d.id)).catch(() => { });
   } catch (e) { console.warn("展覽館資料搬移未完成", e); } finally { migrating = false; }
+}
+// 舊的具名同學點評改成匿名：名字和帳號搬到 gcauthors，由老師登入時執行
+let anonDone = false;
+async function anonComments() {
+  if (anonDone || role !== "teacher") return; anonDone = true;
+  try {
+    const s = await getDocs(query(collection(fs, "gcomments"), where("guest", "==", false)));
+    for (const d of s.docs) {
+      const x = d.data() || {}, by = str(x.by, 128);
+      if (!by || x.name === "老師") continue;
+      let sd = ""; try { const l = await getDoc(doc(fs, "links", by)); if (l.exists()) sd = str(l.data().sid, 20); } catch (e) { }
+      const b = writeBatch(fs);
+      b.set(doc(fs, "gcauthors", d.id), { by, sid: sd, name: str(x.name, 20) });
+      b.update(doc(fs, "gcomments", d.id), { by: "", name: "同學" });
+      await b.commit();
+    }
+  } catch (e) { console.warn("舊點評匿名化未完成", e); anonDone = false; }
 }
 const seatN = s => { const n = parseInt(s, 10); return isNaN(n) ? 999 : n; };
 // 展館 = 年份（每年一館），全部公開，最新的年份排最前面
@@ -608,7 +628,19 @@ async function loadImg(id) {
   const p = getDoc(doc(fs, "gimgs", id)).then(s => s.exists() ? String(s.data().img || "") : "").catch(() => "");
   imgCache.set(id, p); return p;
 }
-const cmItem = c => `<li><div class="who"><span>${esc(c.name || (c.guest ? "路人" : "同學"))}${c.stars ? ` · <span class="stars">${starTxt(c.stars)}</span>` : ""}</span><span>${esc(dt(c.at))}${(!c.guest && authUser && c.by === authUser.uid) || role === "teacher" ? ` · <button class="lnk" data-del="${esc(c.id)}">刪除</button>` : ""}</span></div>${esc(c.text)}</li>`;
+// 同學點評一律匿名顯示「同學」；老師另外看得到真實姓名，作者本人看得到「你寫的」
+const cmMine = c => !!authUser && ((!c.guest && c.by !== "" && c.by === authUser.uid) || cAuth[c.id]?.by === authUser.uid);
+function cmWho(c) {
+  if (c.guest) return esc(c.name || "路人");
+  if (c.name === "老師") return "老師";
+  let t = "同學";
+  if (role === "teacher") {
+    const a = cAuth[c.id], s = a ? a.sid : "", n = (s && allStudents.find(x => x.sid === s)?.name) || a?.name || (!a ? c.name : "");
+    if (n || s) t += ` <small class="tsee">（${esc(n)}${s ? ` ${esc(s)}` : ""}，只有老師看得到）</small>`;
+  } else if (cmMine(c)) t += ` <small class="tsee">（你寫的，別人只看到「同學」）</small>`;
+  return t;
+}
+const cmItem = c => `<li><div class="who"><span>${cmWho(c)}${c.stars ? ` · <span class="stars">${starTxt(c.stars)}</span>` : ""}</span><span>${esc(dt(c.at))}${cmMine(c) || role === "teacher" ? ` · <button class="lnk" data-del="${esc(c.id)}">刪除</button>` : ""}</span></div>${esc(c.text)}</li>`;
 const starSel = id => `<select data-st="${esc(id)}" aria-label="評分"><option value="0">評分（選填）</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${starTxt(n)}</option>`).join("")}</select>`;
 function renderBooth() {
   const H = lastHalls, b = openSid && H ? H.flat.find(x => x.k === openSid) : null; $("booth").hidden = !b; if (!b) return;
@@ -666,11 +698,12 @@ $("bWorks").onclick = async e => {
     try {
       const ob = lastHalls && lastHalls.flat.find(x => x.k === openSid); if (!ob) return; const base = { booth: ob.g, work: id, text, stars: +st.value || 0, at: Date.now() };
       if (gw) { await addDoc(collection(fs, "gcomments"), { ...base, by: "", name: (nk && nk.value.trim().slice(0, 20)) || "路人", guest: true }); ls.set("ai-guest-at", Date.now()); }
-      else await addDoc(collection(fs, "gcomments"), { ...base, by: authUser.uid, name: role === "teacher" ? "老師" : me?.nick || "同學", guest: false });
+      else if (role === "teacher") await addDoc(collection(fs, "gcomments"), { ...base, by: authUser.uid, name: "老師", guest: false });
+      else { const ref = doc(collection(fs, "gcomments")), b = writeBatch(fs); b.set(ref, { ...base, by: "", name: "同學", guest: false }); b.set(doc(fs, "gcauthors", ref.id), { by: authUser.uid, sid, name: str(me?.nick || me?.name, 20) }); await b.commit(); }
       tx.value = ""; if (nk) nk.value = ""; renderBooth();
     } catch (err) { btn.disabled = false; $("hallWarn").hidden = false; $("hallWarn").textContent = gw && !hallCfg.guest ? "老師目前關閉了路人點評。" : "點評沒有送出，請檢查網路。"; }
   }
-  if (del) { if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "確定刪除？"; return; } deleteDoc(doc(fs, "gcomments", del.dataset.del)).catch(() => { }); }
+  if (del) { if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "確定刪除？"; return; } const id = del.dataset.del, b = writeBatch(fs); b.delete(doc(fs, "gcomments", id)); if (cAuth[id]) b.delete(doc(fs, "gcauthors", id)); b.commit().catch(() => { }); }
   if (rm && role === "teacher") {
     if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "確定移除？此動作無法復原"; return; }
     const id = rm.dataset.rm; deleteDoc(doc(fs, "gworks", id)).catch(() => { }); deleteDoc(doc(fs, "gimgs", id)).catch(() => { });
@@ -1447,11 +1480,14 @@ function subscribe() {
   unsubs.push(onSnapshot(collection(fs, "matches"), s => { matches = s.docs.map(d => { const x = d.data() || {}, num = (v, mx) => Math.max(0, Math.min(mx, Math.round(+v) || 0)); return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), nick: str(x.nick, 20), n: num(x.n, 20), miss: num(x.miss, 9999), ms: num(x.ms, 36e5), tries: num(x.tries, 999), h: Array.isArray(x.h) ? x.h.slice(-50).filter(y => y && typeof y === "object").map(y => ({ miss: num(y.miss, 9999), ms: num(y.ms, 36e5), at: num(y.at, 9e15) })) : [] }; }); renderMatch(); }, () => { }));
   unsubs.push(onSnapshot(collection(fs, "clouds"), s => { clouds = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), words: Array.isArray(x.words) ? x.words.filter(w => typeof w === "string").map(normW).filter(Boolean).slice(0, 3) : [] }; }); renderCloud(); }, () => { }));
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "gidOf", sid), s => { myG = s.exists() && okId(s.data().g) ? s.data().g : null; if (page === "hall") renderHall(); }, () => { }));
-  if (role === "teacher") { unsubs.push(onSnapshot(collection(fs, "gmap"), s => { gOfSid = {}; sidOfG = {}; s.docs.forEach(d => { const x = str(d.data().sid, 20); gOfSid[x] = d.id; sidOfG[d.id] = x; }); if (page === "hall") renderHall(); }, () => { })); migrateHall(); }
+  if (role === "teacher") { unsubs.push(onSnapshot(collection(fs, "gmap"), s => { gOfSid = {}; sidOfG = {}; s.docs.forEach(d => { const x = str(d.data().sid, 20); gOfSid[x] = d.id; sidOfG[d.id] = x; }); if (page === "hall") renderHall(); }, () => { })); migrateHall().then(anonComments); }
+  const onCA = s => { cAuth = {}; s.docs.forEach(d => { const x = d.data() || {}; cAuth[d.id] = { by: str(x.by, 128), sid: str(x.sid, 20), name: str(x.name, 20) }; }); if (page === "hall") renderBooth(); };
+  if (role === "teacher") unsubs.push(onSnapshot(collection(fs, "gcauthors"), onCA, () => { }));
+  if (role === "student") unsubs.push(onSnapshot(query(collection(fs, "gcauthors"), where("by", "==", authUser.uid)), onCA, () => { }));
 }
 
 async function resolveRole(u) {
-  authUser = u; me = null; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
+  authUser = u; me = null; cAuth = {}; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
   const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = [];
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
