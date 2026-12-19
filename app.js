@@ -717,7 +717,7 @@ const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70 };
 let WG = null; // 展場幾何
 const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
 // 角色：Q 版人物圖（img/chars/），舊的角色代號自動對應到新角色
-const CHAR_N = ["勇者", "魔法師", "小狗", "貓咪", "棕熊", "探險家", "兔兔", "小廚師", "狐狸", "太空人", "企鵝", "園丁", "台灣黑熊", "小技師", "浣熊", "北極熊", "小畫家", "柯基", "學生", "虎斑貓", "小恐龍"];
+const CHAR_N = ["勇者", "魔法師", "小狗", "貓咪", "棕熊", "探險家", "兔兔", "小廚師", "狐狸", "太空人", "企鵝", "園丁", "台灣黑熊", "小技師", "浣熊", "北極熊", "小畫家", "柯基", "學生", "虎斑貓", "小恐龍", "黑貓", "三花貓"];
 const AVATARS = Object.fromEntries(CHAR_N.map((n, i) => { const k = "c" + String(i + 1).padStart(2, "0"); return [k, { n, src: `img/chars/${k}.webp` }]; }));
 const AV_OLD = { person: "c19", cat: "c04", bear: "c05", chick: "c07", dino: "c21", penguin: "c11" };
 const avKey = k => AVATARS[k] ? k : AVATARS[AV_OLD[k]] ? AV_OLD[k] : "c19";
