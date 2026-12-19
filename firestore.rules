@@ -116,6 +116,8 @@ service cloud.firestore {
       allow delete: if gOwner(resource.data.g) || isStaff();
     }
     // 點評：同學與老師（guest=false），路人不用登入（guest=true，老師可關閉）
+    // 同學的點評是匿名的：公開資料只寫「同學」、by 留空，作者存在 gcauthors（只有老師和作者本人讀得到）
+    function gcaPath(id) { return /databases/$(database)/documents/gcauthors/$(id); }
     match /gcomments/{id} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(['booth', 'work', 'by', 'name', 'text', 'stars', 'at', 'guest'])
@@ -126,10 +128,31 @@ service cloud.firestore {
         && request.resource.data.at is number
         && (
           isStaff()
-          || (member() && request.resource.data.guest == false && request.resource.data.by == request.auth.uid)
+          || (member() && request.resource.data.guest == false && request.resource.data.by == '' && request.resource.data.name == '同學'
+              && existsAfter(gcaPath(id)) && getAfter(gcaPath(id)).data.by == request.auth.uid)
           || (guestOn() && request.resource.data.guest == true && request.resource.data.by == '')
         );
-      allow delete: if (signedIn() && resource.data.by == request.auth.uid) || isStaff();
+      // 老師把舊的具名點評改成匿名（只能清掉 by、把名字改成「同學」）
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['by', 'name'])
+        && request.resource.data.by == '' && request.resource.data.name == '同學'
+        && existsAfter(gcaPath(id));
+      allow delete: if (signedIn() && resource.data.by != '' && resource.data.by == request.auth.uid)
+        || (signedIn() && exists(gcaPath(id)) && get(gcaPath(id)).data.by == request.auth.uid)
+        || isStaff();
+    }
+    // 點評作者（匿名點評的真實身分）：只有老師和作者本人讀得到
+    match /gcauthors/{id} {
+      allow read: if isStaff() || (signedIn() && resource.data.by == request.auth.uid);
+      allow create: if request.resource.data.keys().hasOnly(['by', 'sid', 'name'])
+        && request.resource.data.by is string && shortStr(request.resource.data.sid, 20) && shortStr(request.resource.data.name, 20)
+        && (
+          isStaff()
+          || (request.resource.data.by == request.auth.uid && isStudent(request.resource.data.sid)
+              && !exists(/databases/$(database)/documents/gcomments/$(id))
+              && getAfter(/databases/$(database)/documents/gcomments/$(id)).data.guest == false)
+        );
+      allow delete: if isStaff() || (signedIn() && resource.data.by == request.auth.uid);
     }
 
     // 舊版展覽館資料（以學號為主）：只供老師搬移到新格式，之後會清空
