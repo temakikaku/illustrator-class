@@ -1,13 +1,14 @@
 # 每次推送到 main，且 firestore.rules 有變動時，自動把安全規則發布到 Firebase。
 # 網站本身（index.html、app.js…）由 GitHub Pages 自動更新，不需要這個流程。
 # 需要一個 Repository secret：FIREBASE_SERVICE_ACCOUNT（服務帳戶金鑰 JSON 的完整內容）。
-name: 發布 Firestore 安全規則
+name: 發布 Firestore 與 Realtime Database 安全規則
 
 on:
   push:
     branches: [main]
     paths:
       - firestore.rules
+      - database.rules.json
       - firebase.json
       - .github/workflows/deploy-firestore-rules.yml
   workflow_dispatch:
@@ -44,6 +45,12 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@latest deploy --only firestore:rules --project illustrator-class --non-interactive
+
+      - name: 發布 Realtime Database 規則（展覽館多人同步）
+        if: steps.key.outputs.ready == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@latest deploy --only database --project illustrator-class --non-interactive
 
       - name: 刪除金鑰檔
         if: always()

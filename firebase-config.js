@@ -6,7 +6,9 @@ export const firebaseConfig = {
   storageBucket: "illustrator-class.firebasestorage.app",
   messagingSenderId: "526575225226",
   appId: "1:526575225226:web:671ff5996520184a182073",
-  measurementId: "G-S8G44X7B9E"
+  measurementId: "G-S8G44X7B9E",
+  // 展覽館多人同步用的 Realtime Database（Firebase 主控台 → Realtime Database 上方的網址）
+  databaseURL: "https://illustrator-class-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
 
 // ② 老師的登入 Email（可以填多位）。必須和 Firebase Authentication 裡建立的老師帳號一致，
