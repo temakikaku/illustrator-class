@@ -210,6 +210,11 @@ service cloud.firestore {
       allow read: if (hasEmail() && request.auth.token.email.lower() == email) || isStaff();
       allow write: if isOwner();
     }
+    // 學期成績：評分比重、老師輸入的分數與加減分。只有老師和助教能看，老師可改
+    match /grades/{term} {
+      allow read: if isStaff();
+      allow write: if isTeacher();
+    }
     // 課次與題目：登入成員可讀，老師可改
     match /lessons/{lid} {
       allow read: if member();

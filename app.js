@@ -1524,11 +1524,11 @@ function printPlans(s, name) {
 $("pPrint").onclick = () => { flushPlan(); if (me) printPlans(sid, me.name); };
 
 /* 老師端 */
-function setPTab(t) { pTab = t; for (const [b, v, k] of [["ptProg", "pvProg", "prog"], ["ptLes", "pvLes", "les"], ["ptAdm", "pvAdm", "adm"]]) { $(b).setAttribute("aria-pressed", t === k); $(v).hidden = t !== k; } renderPlanTeacher(); }
-$("ptProg").onclick = () => setPTab("prog"); $("ptLes").onclick = () => setPTab("les"); $("ptAdm").onclick = () => setPTab("adm");
+function setPTab(t) { pTab = t; for (const [b, v, k] of [["ptProg", "pvProg", "prog"], ["ptLes", "pvLes", "les"], ["ptGrade", "pvGrade", "grade"], ["ptAdm", "pvAdm", "adm"]]) { $(b).setAttribute("aria-pressed", t === k); $(v).hidden = t !== k; } renderPlanTeacher(); }
+$("ptProg").onclick = () => setPTab("prog"); $("ptGrade").onclick = () => setPTab("grade"); $("ptLes").onclick = () => setPTab("les"); $("ptAdm").onclick = () => setPTab("adm");
 function renderPlanTeacher() {
   $("ptLes").hidden = false;
-  if (pTab === "prog") renderMatrix(); else if (pTab === "les") renderLessonsAdmin(); else renderAdmins();
+  if (pTab === "prog") renderMatrix(); else if (pTab === "les") renderLessonsAdmin(); else if (pTab === "grade") renderGrades(); else renderAdmins();
 }
 let mxLesson = null;
 function mxRows() { const q = $("pq").value.trim().toLowerCase(); return students.filter(s => !q || [s.sid, s.name, s.cls].join(" ").toLowerCase().includes(q)).sort((a, b) => (a.cls + a.sid).localeCompare(b.cls + b.sid)); }
@@ -1569,6 +1569,125 @@ $("pCsv").onclick = async () => {
   try { await navigator.clipboard.writeText(lines.join("\n")); $("pCsv").textContent = "已複製"; } catch (e) { $("pCsv").textContent = "複製失敗"; }
   setTimeout(() => $("pCsv").textContent = "複製成 CSV", 2000);
 };
+
+/* ---------- 學期成績 ---------- */
+// 每個學期一份設定：grades/{學期}。自動項目從網站既有資料計算，手動項目由老師輸入 0–100 分。
+const GK = {
+  att: { t: "課堂出席", how: "有上課紀錄的天數 ÷ 應出席次數", tgt: true },
+  plan: { t: "規劃表繳交", how: "已提交的課次 ÷ 已開放的課次" },
+  match: { t: "配對遊戲", how: "每個配對活動的最佳正確率平均，沒玩算 0" },
+  work: { t: "展覽館作品", how: "本學期上傳的作品數 ÷ 目標件數", tgt: true },
+  peer: { t: "同儕點評", how: "點評過的同學人數 ÷ 目標人數", tgt: true },
+  m: { t: "老師評分", how: "老師自行輸入 0–100 分" }
+};
+const G_DEF = [["att", 20, 0], ["plan", 30, 0], ["match", 10, 0], ["work", 20, 1], ["peer", 10, 5], ["m", 10, 0, "期末作品"]].map(([k, w, tgt, n], i) => ({ id: "i" + i, k, n: n || GK[k].t, w, tgt }));
+let grades = {}, gDraft = null, gDraftT = null, gNote = "", gNoteAt = 0;
+const num01 = (v, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 10) / 10)) : null; };
+const cleanGItems = l => (Array.isArray(l) ? l : []).slice(0, 20).map((x, i) => ({ id: /^[\w-]{1,20}$/.test(x && x.id || "") ? x.id : "i" + i, k: GK[x && x.k] ? x.k : "m", n: str(x && x.n, 20) || GK[GK[x && x.k] ? x.k : "m"].t, w: num01(x && x.w, 0, 100) ?? 0, tgt: Math.max(0, Math.min(200, Math.round(+(x && x.tgt)) || 0)) }));
+function normGrade(x) {
+  x = x || {}; const sc = {}, adj = {};
+  if (x.sc && typeof x.sc === "object") for (const [s, m] of Object.entries(x.sc)) if (m && typeof m === "object") { sc[s] = {}; for (const [k, v] of Object.entries(m)) { const n = num01(v, 0, 100); if (n !== null) sc[s][k] = n; } }
+  if (x.adj && typeof x.adj === "object") for (const [s, v] of Object.entries(x.adj)) { const n = num01(v, -100, 100); if (n !== null && n !== 0) adj[s] = n; }
+  return { items: Array.isArray(x.items) ? cleanGItems(x.items) : G_DEF.map(i => ({ ...i })), start: /^\d{4}-\d{2}-\d{2}$/.test(x.start || "") ? x.start : "", sc, adj, saved: Array.isArray(x.items) };
+}
+const gCfg = () => grades[vTerm()] || normGrade(null);
+const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// 計算一位學生每個項目的分數：{ 項目 id: { v: 0–100 或 null, raw: 說明 } }
+function gradeCtx() {
+  const G = gCfg(), t0 = G.start ? new Date(G.start + "T00:00:00").getTime() : 0, sids = new Set(students.map(s => s.sid));
+  const openL = lessons.filter(l => l.open || plans.some(p => p.lid === l.id && p.status === "submitted"));
+  const mAll = matches.filter(m => sids.has(m.sid)).map(m => ({ ...m, h2: t0 ? m.h.filter(y => y.at >= t0) : m.h })).filter(m => !t0 || m.h2.length);
+  const mActs = [...new Set(mAll.map(m => m.act))];
+  const termWorks = new Map(works.filter(w => w.term === vTerm()).map(w => [w.id, w]));
+  return { G, t0, openL, mAll, mActs, termWorks };
+}
+function gradeOf(s, C) {
+  const { G, t0, openL, mAll, mActs, termWorks } = C, out = {}, pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : null;
+  for (const it of G.items) {
+    let v = null, raw = "";
+    if (it.k === "att") {
+      const days = new Set(s.log.filter(e => e && (e.ev === "enter" || e.ev === "done") && +e.at >= t0 && +e.at > 0).map(e => dayKey(+e.at)));
+      const need = it.tgt || lessons.length; v = pct(days.size, need); raw = `${days.size} / ${need} 天`;
+    } else if (it.k === "plan") {
+      const n = openL.filter(l => { const p = planOf(s.sid, l.id); return p && p.status === "submitted"; }).length; v = pct(n, openL.length); raw = `${n} / ${openL.length} 堂`;
+    } else if (it.k === "match") {
+      if (mActs.length) { const best = mActs.map(a => { const m = mAll.find(x => x.sid === s.sid && x.act === a); if (!m) return 0; const hs = m.h2.length ? m.h2 : [{ miss: m.miss }]; return Math.max(...hs.map(y => mgScore({ n: m.n, miss: y.miss }))); }); const played = best.filter((b, i) => mAll.some(x => x.sid === s.sid && x.act === mActs[i])).length; v = Math.round(best.reduce((a, b) => a + b, 0) / best.length * 10) / 10; raw = `玩過 ${played} / ${mActs.length} 個`; }
+      else raw = "還沒有配對活動";
+    } else if (it.k === "work") {
+      const g = gOfSid[s.sid], n = g ? [...termWorks.values()].filter(w => w.g === g).length : 0, need = it.tgt || 1; v = pct(n, need); raw = `${n} / ${need} 件`;
+    } else if (it.k === "peer") {
+      const g = gOfSid[s.sid], bs = new Set(comments.filter(c => cAuth[c.id] && cAuth[c.id].sid === s.sid && c.booth !== g && (termWorks.has(c.work) || (t0 && c.at >= t0))).map(c => c.booth)), need = it.tgt || 5; v = pct(bs.size, need); raw = `${bs.size} / ${need} 人`;
+    } else {
+      const m = G.sc[s.sid] && G.sc[s.sid][it.id]; v = m ?? null; raw = m == null ? "未輸入" : "";
+    }
+    out[it.id] = { v, raw };
+  }
+  const ws = G.items.filter(it => it.w > 0), tw = ws.reduce((a, it) => a + it.w, 0);
+  const base = tw ? ws.reduce((a, it) => a + (out[it.id].v ?? 0) * it.w, 0) / tw : 0, adj = G.adj[s.sid] || 0;
+  out.total = Math.max(0, Math.min(100, Math.round((base + adj) * 10) / 10)); out.adj = adj;
+  out.missing = ws.filter(it => it.k === "m" && out[it.id].v == null).length;
+  return out;
+}
+function gRows() { const q = $("gq").value.trim().toLowerCase(); return students.filter(s => !q || [s.sid, s.name, s.cls].join(" ").toLowerCase().includes(q)).sort((a, b) => (a.cls + a.seat.padStart(3, "0") + a.sid).localeCompare(b.cls + b.seat.padStart(3, "0") + b.sid)); }
+const gFmt = v => v == null ? "—" : (Math.round(v * 10) / 10).toString();
+function renderGrades() {
+  const can = canManage(), ae = document.activeElement;
+  if (ae && ae.dataset && (ae.dataset.gs || ae.dataset.ga) && $("gTbl").contains(ae)) return; // 正在輸入分數時不重畫
+  if (gDraft && gDraftT !== vTerm()) gDraft = null;
+  const G = gCfg(), items = gDraft || G.items, tw = items.reduce((a, it) => a + (+it.w || 0), 0);
+  $("gTerm").textContent = vTerm();
+  if (!(ae && $("gItems").contains(ae))) {
+    $("gItems").innerHTML = items.map((it, i) => `<tr><td><input data-gi="${i}" data-f="n" value="${esc(it.n)}" maxlength="20" aria-label="項目名稱" ${can ? "" : "disabled"}></td>
+      <td><select data-gi="${i}" data-f="k" aria-label="計分方式" ${can ? "" : "disabled"}>${Object.entries(GK).map(([k, x]) => `<option value="${k}"${k === it.k ? " selected" : ""}>${x.t}</option>`).join("")}</select><div class="note" style="margin:2px 0 0;font-size:12px">${esc(GK[it.k].how)}</div></td>
+      <td><input data-gi="${i}" data-f="w" type="number" min="0" max="100" step="1" value="${esc(it.w)}" style="width:5em" aria-label="比重" ${can ? "" : "disabled"}> %</td>
+      <td>${GK[it.k].tgt ? `<input data-gi="${i}" data-f="tgt" type="number" min="0" max="200" step="1" value="${it.tgt || ""}" placeholder="${it.k === "att" ? lessons.length : it.k === "work" ? 1 : 5}" style="width:5em" aria-label="目標" ${can ? "" : "disabled"}>` : `<span class="note">—</span>`}</td>
+      <td>${can ? `<button class="lnk" data-gdel="${i}">刪除</button>` : ""}</td></tr>`).join("");
+    $("gStart").value = G.start; $("gStart").disabled = !can;
+  }
+  $("gSum").textContent = `比重合計 ${Math.round(tw * 10) / 10}%` + (Math.abs(tw - 100) > 0.01 ? "（不是 100% 也可以，總分會依比例換算成 100 分）" : "");
+  $("gSum").style.color = Math.abs(tw - 100) > 0.01 ? "var(--warn, #b45309)" : "";
+  $("gSave").hidden = !gDraft; $("gCancel").hidden = !gDraft; $("gAdd").hidden = !can; $("gDef").hidden = !can;
+  $("gMsg").textContent = gDraft ? "設定已修改，按「儲存設定」後套用到全班。" : Date.now() - gNoteAt < 4000 ? gNote : G.saved ? "" : "目前是預設比重，還沒儲存。按「儲存設定」或輸入分數後會存下來。";
+  const C = gradeCtx(), rows = gRows(), its = G.items;
+  $("gHead").innerHTML = `<th>學號</th><th>姓名</th><th>班級</th>${its.map(it => `<th>${esc(it.n)}<br><small class="note" style="font-weight:400">${it.w}%</small></th>`).join("")}<th>加減分</th><th>學期總分</th>`;
+  const res = rows.map(s => [s, gradeOf(s, C)]);
+  $("gBody").innerHTML = res.map(([s, r]) => `<tr><td>${esc(s.sid)}</td><td>${esc(s.name)}</td><td>${esc(s.cls)}${s.seat ? `<small class="note"> · ${esc(s.seat)}</small>` : ""}</td>${its.map(it => it.k === "m"
+    ? `<td><input data-gs="${esc(s.sid)}|${esc(it.id)}" type="number" min="0" max="100" step="0.5" value="${r[it.id].v ?? ""}" placeholder="—" style="width:4.6em" aria-label="${esc(s.name)} 的${esc(it.n)}" ${can ? "" : "disabled"}></td>`
+    : `<td><b>${gFmt(r[it.id].v)}</b><br><small class="note">${esc(r[it.id].raw)}</small></td>`).join("")}
+    <td><input data-ga="${esc(s.sid)}" type="number" min="-100" max="100" step="0.5" value="${r.adj || ""}" placeholder="0" style="width:4.2em" aria-label="${esc(s.name)} 的加減分" ${can ? "" : "disabled"}></td>
+    <td><b style="font-size:17px">${gFmt(r.total)}</b>${r.missing ? `<br><small class="note">${r.missing} 項未輸入</small>` : ""}</td></tr>`).join("") || `<tr><td colspan="${its.length + 5}" class="note">這個學期還沒有學生註冊。</td></tr>`;
+  const tot = res.map(([, r]) => r.total);
+  $("gStat").textContent = tot.length ? `共 ${tot.length} 人 · 平均 ${gFmt(tot.reduce((a, b) => a + b, 0) / tot.length)} 分 · 最高 ${gFmt(Math.max(...tot))} · 最低 ${gFmt(Math.min(...tot))} · 不及格（未滿 60）${tot.filter(t => t < 60).length} 人` : "";
+}
+function gSaveDoc(data, msg) {
+  return setDoc(doc(fs, "grades", vTerm()), { ...data, at: Date.now() }, { merge: true }).then(() => { if (msg) { gNote = msg; gNoteAt = Date.now(); $("gMsg").textContent = msg; } }).catch(() => { gNote = "儲存失敗：請確認你是老師帳號，並已發布最新的 firestore.rules。"; gNoteAt = Date.now() + 6e4; $("gMsg").textContent = gNote; });
+}
+const gEnsure = () => gCfg().saved ? {} : { items: gCfg().items, start: gCfg().start };
+$("gItems").oninput = e => { const t = e.target, i = +t.dataset.gi, f = t.dataset.f; if (!f) return; gDraft = gDraft || gCfg().items.map(x => ({ ...x })); gDraftT = vTerm(); const it = gDraft[i]; if (!it) return;
+  if (f === "n") it.n = str(t.value, 20); else if (f === "w") it.w = num01(t.value, 0, 100) ?? 0; else if (f === "tgt") it.tgt = Math.max(0, Math.min(200, Math.round(+t.value) || 0)); else if (f === "k") { const was = GK[it.k].t === it.n; it.k = t.value; if (was || !it.n) it.n = GK[it.k].t; t.blur(); renderGrades(); return; }
+  renderGrades(); };
+$("gItems").onclick = e => { const b = e.target.closest("[data-gdel]"); if (!b) return; gDraft = gDraft || gCfg().items.map(x => ({ ...x })); gDraftT = vTerm(); gDraft.splice(+b.dataset.gdel, 1); b.blur(); renderGrades(); };
+$("gAdd").onclick = () => { gDraft = gDraft || gCfg().items.map(x => ({ ...x })); gDraftT = vTerm(); if (gDraft.length >= 20) return; gDraft.push({ id: "i" + Date.now().toString(36), k: "m", n: "老師評分", w: 10, tgt: 0 }); renderGrades(); };
+$("gDef").onclick = () => { gDraftT = vTerm(); gDraft = G_DEF.map(i => ({ ...i, id: i.id + Date.now().toString(36) })); renderGrades(); };
+$("gCancel").onclick = () => { gDraft = null; document.activeElement && document.activeElement.blur(); renderGrades(); };
+$("gSave").onclick = () => { const items = cleanGItems(gDraft); gDraft = null; grades[vTerm()] = { ...gCfg(), items, saved: true }; renderGrades(); gSaveDoc({ items, start: gCfg().start }, "設定已儲存。"); };
+$("gStart").onchange = () => { const v = $("gStart").value; grades[vTerm()] = { ...gCfg(), start: v }; renderGrades(); gSaveDoc({ ...gEnsure(), start: v }, "已更新學期開始日。"); };
+$("gq").oninput = renderGrades;
+// 分數輸入：離開欄位或按 Enter 時存檔
+$("gTbl").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.gs) { const [s, id] = t.dataset.gs.split("|"), v = t.value === "" ? null : num01(t.value, 0, 100); const G = gCfg(); G.sc[s] = { ...(G.sc[s] || {}) }; if (v == null) delete G.sc[s][id]; else G.sc[s][id] = v; t.value = v ?? ""; gSaveDoc({ ...gEnsure(), sc: { [s]: { [id]: v } } }, "已儲存。"); }
+  else if (t.dataset.ga) { const s = t.dataset.ga, v = num01(t.value, -100, 100) || 0; const G = gCfg(); if (v) G.adj[s] = v; else delete G.adj[s]; t.value = v || ""; gSaveDoc({ ...gEnsure(), adj: { [s]: v || null } }, "已儲存。"); }
+});
+$("gTbl").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); const ins = [...$("gTbl").querySelectorAll(`input[data-${e.target.dataset.gs ? "gs" : "ga"}]`)].filter(x => e.target.dataset.gs ? x.dataset.gs.split("|")[1] === e.target.dataset.gs.split("|")[1] : true), i = ins.indexOf(e.target); e.target.blur(); const n = ins[i + (e.shiftKey ? -1 : 1)]; if (n) { n.focus(); n.select(); } } });
+$("gTbl").addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!(a && $("gTbl").contains(a) && a.matches("input"))) renderGrades(); }, 0));
+function gradeCsv() {
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"', G = gCfg(), C = gradeCtx();
+  const head = ["學號", "姓名", "班級", "座號", ...G.items.map(it => `${it.n}（${it.w}%）`), "加減分", "學期總分"];
+  return [head.map(q).join(",")].concat(gRows().map(s => { const r = gradeOf(s, C); return [s.sid, s.name, s.cls, s.seat, ...G.items.map(it => r[it.id].v ?? ""), r.adj || "", r.total].map(q).join(","); })).join("\r\n");
+}
+$("gCsv").onclick = async () => { try { await navigator.clipboard.writeText(gradeCsv()); $("gCsv").textContent = "已複製"; } catch (e) { $("gCsv").textContent = "複製失敗"; } setTimeout(() => $("gCsv").textContent = "複製成 CSV", 2000); };
+$("gXls").onclick = () => { const b = new Blob(["\ufeff" + gradeCsv()], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `學期成績_${vTerm()}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 
 /* 課次與題目 */
 let qLesson = null;
@@ -1803,8 +1922,9 @@ function subscribe() {
   if (role === "student") unsubs.push(onSnapshot(query(collection(fs, "plans"), where("sid", "==", sid)), s => { plans = s.docs.map(normP); if (page === "plan" && !(s.metadata && s.metadata.hasPendingWrites)) { if (pSaveT) return; const keep = document.activeElement && $("pEd").contains(document.activeElement); if (!keep) renderPlanStudent(); else { const p = planOf(sid, pSel), st = $("pSt"); if (st && p) { const [c, t] = planStatus(p); st.className = "chip " + c; st.textContent = t + " · " + dt(p.updatedAt); } } } }, () => { }));
   if (role === "teacher") {
     unsubs.push(onSnapshot(collection(fs, "plans"), s => { plans = s.docs.map(normP); if (page === "plan") { const ta = document.activeElement; if (ta && ta.id === "tcIn") return; renderPlan(); } }, () => { }));
+    unsubs.push(onSnapshot(collection(fs, "grades"), s => { grades = {}; s.docs.forEach(d => { if (okTerm(d.id)) grades[d.id] = normGrade(d.data()); }); if (page === "plan" && pTab === "grade") renderGrades(); }, () => { }));
     unsubs.push(onSnapshot(collection(fs, "admins"), s => { admins = s.docs.map(d => { const x = d.data() || {}; return { email: d.id, name: str(x.name, 20), role: RL[x.role] ? x.role : "ta" }; }); if (page === "plan" && pTab === "adm") renderAdmins(); }, () => { }));
-    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), av: cleanAv(x.av), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); }));
+    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), av: cleanAv(x.av), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); if (page === "plan" && pTab === "grade") renderGrades(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
   unsubs.push(onSnapshot(collection(fs, "matches"), s => { matches = s.docs.map(d => { const x = d.data() || {}, num = (v, mx) => Math.max(0, Math.min(mx, Math.round(+v) || 0)); return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), nick: str(x.nick, 20), n: num(x.n, 20), miss: num(x.miss, 9999), ms: num(x.ms, 36e5), tries: num(x.tries, 999), h: Array.isArray(x.h) ? x.h.slice(-50).filter(y => y && typeof y === "object").map(y => ({ miss: num(y.miss, 9999), ms: num(y.ms, 36e5), at: num(y.at, 9e15) })) : [] }; }); renderMatch(); }, () => { }));
@@ -1819,7 +1939,7 @@ function subscribe() {
 async function resolveRole(u) {
   rtLeave(); authUser = u; me = null; cAuth = {}; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
-  const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = [];
+  const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = []; grades = {}; gDraft = null;
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
   else if (email && !email.endsWith("@" + STUDENT_DOMAIN)) { try { const a = await getDoc(doc(fs, "admins", email)); if (a.exists() && RL[a.data().role]) staffRole = a.data().role; } catch (e) { } }
   if (staffRole) {

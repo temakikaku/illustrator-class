@@ -264,6 +264,9 @@ h3.sec{margin:22px 0 0;font-size:20px;display:flex;align-items:center;gap:8px}
 .okc{color:#1aa35a;font-weight:700}.bad{color:var(--acc);font-weight:700}
 h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 
+.scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.gitems{min-width:600px}.gitems td:nth-child(3){white-space:nowrap}.gitems input[data-f=n],.gitems select{min-width:8em}
+.gt td{vertical-align:top}.gt input{padding:4px 6px;text-align:center}.gitems input,.gitems select{padding:4px 8px}.gitems td{vertical-align:top}
 .ptabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
 .ptabs button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
 .seg button[aria-pressed=true]{background:var(--ai);color:var(--aidk);border-color:var(--ai)}
@@ -584,6 +587,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
       <div class="ptabs" role="group" aria-label="作業規劃管理">
         <button class="btn" id="ptProg" aria-pressed="true">全班進度與回饋</button>
         <button class="btn" id="ptLes" aria-pressed="false">課次與題目</button>
+        <button class="btn" id="ptGrade" aria-pressed="false">學期成績</button>
         <button class="btn" id="ptAdm" aria-pressed="false">管理員</button>
       </div>
       <div id="pvProg">
@@ -613,6 +617,21 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
             </div>
           </div>
           <aside class="art" id="edBox"><p class="note">在左邊選擇課次的「編輯」，或題目的「編輯」，就會在這裡修改。</p></aside>
+        </div>
+      </div>
+      <div id="pvGrade" hidden>
+        <div class="art" style="margin-bottom:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">評分項目與比重 <small class="note" style="font-weight:400">（<span id="gTerm"></span> 學期）</small></h2>
+            <div class="row"><button class="btn" id="gDef">恢復預設</button><button class="btn" id="gAdd">新增項目</button><button class="btn" id="gCancel" hidden>取消</button><button class="btn p" id="gSave" hidden>儲存設定</button></div></div>
+          <div class="scroll"><table class="stack gitems"><thead><tr><th>項目名稱</th><th>計分方式</th><th>比重</th><th>目標</th><th></th></tr></thead><tbody id="gItems"></tbody></table></div>
+          <div class="row" style="justify-content:space-between;margin-top:8px"><span class="note" id="gSum" style="margin:0"></span><label class="row" style="gap:6px;margin:0">學期開始日<input type="date" id="gStart" style="width:auto"></label></div>
+          <p class="note" style="margin:6px 0 0">自動項目會用網站上的紀錄即時計算；「老師評分」項目在下方表格直接輸入分數。設定學期開始日後，出席、配對和點評只算這天之後的紀錄。「目標」留空時用括號內的預設值。<span id="gMsg" style="color:var(--acc)"></span></p>
+        </div>
+        <div class="art">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">全班學期成績</h2><div class="row"><input id="gq" placeholder="搜尋學號、姓名或班級" style="width:190px"><button class="btn" id="gCsv">複製成 CSV</button><button class="btn p" id="gXls">下載 Excel 檔</button></div></div>
+          <div class="scroll" id="gTbl"><table class="mx gt"><thead><tr id="gHead"></tr></thead><tbody id="gBody"></tbody></table></div>
+          <p class="note" id="gStat"></p>
+          <p class="note">學期總分 = 各項分數 × 比重的加權平均，再加上加減分，最高 100 分。分數輸入完按 Enter 會跳到下一位同學，離開欄位就會自動存檔。下載的檔案可以直接用 Excel 開啟，再貼到學校的成績系統。</p>
         </div>
       </div>
       <div id="pvAdm" hidden>
