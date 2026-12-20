@@ -358,7 +358,7 @@ function render() {
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
   renderTermBar();
-  if (!hp) rtLeave();
+  if (!hp) { rtLeave(); if (fsOn) exitFs(); }
   if (hp) { renderHall(); return; }
   if (pp && !needLogin) { if (role === "teacher" || me) renderPlan(); return; }
   if (needLogin) return;
@@ -674,7 +674,7 @@ function openBooth(k) {
   const b = lastHalls && lastHalls.flat.find(x => x.k === g);
   if (b) { const hi = lastHalls.hs.findIndex(h => h.list.some(x => x.k === g)); if (hi >= 0) hallI = hi; try { location.hash = "booth-" + b.code.toLowerCase(); } catch (e) { } }
   $("bWorks").innerHTML = ""; renderHall();
-  $("booth").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  if (fsOn) $("wSide").scrollTop = 0; else $("booth").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 function step(d) { const H = lastHalls; if (!H || !openSid) return; const i = H.flat.findIndex(x => x.k === openSid), n = H.flat[i + d]; if (n) openBooth(n.k); }
 $("floor").onclick = e => { const b = e.target.closest("[data-b]"); if (b) openBooth(b.dataset.b); };
@@ -683,8 +683,8 @@ $("hallSel").onchange = e => { hallI = +e.target.value || 0; renderHall(); };
 $("hq").oninput = renderHall;
 $("hallGuest").onchange = e => { setDoc(doc(fs, "live", "hall"), { guest: e.target.checked }, { merge: true }).catch(() => { $("hallWarn").hidden = false; $("hallWarn").textContent = "設定沒有儲存，請檢查網路。"; }); };
 $("bPrev").onclick = () => step(-1); $("bNext").onclick = () => step(1);
-$("bClose").onclick = () => { openSid = null; try { location.hash = "hall"; } catch (e) { } renderHall(); $(wMode ? "walk" : "floor").scrollIntoView({ block: "start" }); };
-document.addEventListener("keydown", e => { if (!$("lb").hidden) return; if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".im[data-img]")) { e.preventDefault(); openLb(e.target.dataset.img); return; } if (page !== "hall" || !openSid || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || dlg.open) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
+$("bClose").onclick = () => { openSid = null; try { location.hash = "hall"; } catch (e) { } renderHall(); if (!fsOn) $(wMode ? "walk" : "floor").scrollIntoView({ block: "start" }); };
+document.addEventListener("keydown", e => { if (!$("lb").hidden) return; if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".im[data-img]")) { e.preventDefault(); openLb(e.target.dataset.img); return; } if (page !== "hall" || !openSid || fsOn || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || dlg.open) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
 
 $("bWorks").onclick = async e => {
   const im = e.target.closest("[data-img]"); if (im) { openLb(im.dataset.img); return; }
@@ -797,7 +797,9 @@ function wFit() {
   const wrap = $("walk"), st = $("wStage"), fl = $("wFloor"); if (!WG || !wrap) return;
   const vw = wrap.clientWidth || WG.w;
   fl.classList.toggle("rowm", !!WG.row); $("wCtl").hidden = !WG.row;
+  fl.style.top = "0px";
   if (WG.row) { wScale = 1; st.style.height = WG.h + "px"; fl.style.left = Math.max(0, (vw - WG.w) / 2) + "px"; wCam(); }
+  else if (fsOn) { st.style.height = ""; const sw = st.clientWidth || vw, sh = st.clientHeight || WG.h; wScale = Math.min(1.25, sw / WG.w, sh / WG.h); fl.style.transform = `scale(${wScale})`; fl.style.left = Math.max(0, (sw - WG.w * wScale) / 2) + "px"; fl.style.top = Math.max(0, (sh - WG.h * wScale) / 2) + "px"; }
   else { wScale = Math.min(1, vw / WG.w); fl.style.transform = `scale(${wScale})`; fl.style.left = Math.max(0, (vw - WG.w * wScale) / 2) + "px"; st.style.height = WG.h * wScale + "px"; }
 }
 function wCam() {
@@ -856,6 +858,7 @@ function wCheckNear() {
   if (WG.row) bd = RW.BW / 2 + RW.GAP / 2;
   WG.rects.forEach((R, i) => { const f = front(R), d = WG.row ? Math.abs(f.x - m.x) : Math.hypot(f.x - m.x, (f.y - m.y) * 1.3); if (d < bd) { bd = d; best = i; } });
   if (best === wNear) return; wNear = best; wCtl();
+  if (fsOn && openSid && best >= 0 && WG.bs[best].k !== openSid) { openSid = null; $("booth").hidden = true; }
   $("wFloor").querySelectorAll(".wb").forEach(b => b.classList.toggle("near", +b.dataset.wb === best));
   wShow(best, false);
 }
@@ -879,7 +882,7 @@ $("wFloor").onclick = e => {
   if (blocked(x, y)) return; W.me.path = wRoute(W.me, { x, y }); wOpenAfter = null; wStart();
 };
 const WKEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, a: 1, d: 1, w: 1, s: 1, A: 1, D: 1, W: 1, S: 1 };
-const walkKeysOn = e => $("lb").hidden && page === "hall" && wMode && !openSid && !$("walk").hidden && !dlg.open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+const walkKeysOn = e => $("lb").hidden && page === "hall" && wMode && (fsOn || (!openSid && wMobile())) && !$("walk").hidden && !dlg.open && !$("dollDlg").open && !$("passDlg").open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
 document.addEventListener("keydown", e => {
   if (!walkKeysOn(e)) return;
   if (WKEYS[e.key]) { e.preventDefault(); WK.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); wStart(); }
@@ -1152,7 +1155,7 @@ function rtTick(dt) {
   rtPaint(false);
 }
 function rtPaint(rebuild) {
-  const box = $("wPeers"), cnt = $("wOnline"); if (cnt) cnt.textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : RT.err === "denied" || RT.err === "load" ? "多人同步還沒開啟" : rtOn() ? "連線中…" : "";
+  const box = $("wPeers"), cnt = $("wOnline"); if ($("wOnline2")) $("wOnline2").textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : ""; if (cnt) cnt.textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : RT.err === "denied" || RT.err === "load" ? "多人同步還沒開啟" : rtOn() ? "連線中…" : "";
   if (!box) return; const now = Date.now();
   if (rebuild || box.children.length !== RT.peers.size) {
     box.innerHTML = [...RT.peers].map(([uid, o]) => `<div class="wp peer${o.r === "t" ? " tch" : ""}" data-peer="${esc(uid)}">${figHtml(dollParse(o.d) || { t: "c", k: "c19" })}<i>${o.r === "t" ? "🎓 " : ""}${esc(o.n)}</i><s class="wemo"></s></div>`).join("");
@@ -1234,7 +1237,31 @@ $("wDoll").onclick = openDoll; $("wPass").onclick = openPass;
 $("wEmo").onclick = e => { const b = e.target.closest("[data-emo]"); if (b) rtEmote(b.dataset.emo); };
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
-$("modeWalk").onclick = () => setWalkMode(true); $("modeList").onclick = () => setWalkMode(false);
+/* 全螢幕大廳：點「進入圖書館大廳」後整個畫面變成大廳，右邊是作品與點評，下方是工具列 */
+var fsOn = false, fsNative = false;
+const boothHome = document.createComment("booth");
+function enterFs() {
+  if (fsOn || $("walk").hidden) return; fsOn = true;
+  const bo = $("booth"); if (!boothHome.parentNode) bo.before(boothHome); $("wSide").append(bo);
+  $("walk").classList.add("fs"); document.body.style.overflow = "hidden";
+  const h = lastHalls && lastHalls.hs[hallI]; $("wHallName").textContent = h ? h.name + `（${h.list.length} 個書櫃）` : "";
+  const el = document.documentElement; if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().then(() => { fsNative = true; }).catch(() => { });
+  wSig = ""; renderHall(); requestAnimationFrame(() => { wFit(); drawWalk(); $("wStage").focus && $("wStage").focus(); });
+}
+function exitFs() {
+  if (!fsOn) return; fsOn = false;
+  $("walk").classList.remove("fs"); document.body.style.overflow = "";
+  if (boothHome.parentNode) boothHome.replaceWith($("booth"));
+  if (fsNative && document.fullscreenElement) document.exitFullscreen().catch(() => { }); fsNative = false;
+  WK.clear(); wSig = ""; if (page === "hall") renderHall();
+}
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsNative) { fsNative = false; exitFs(); } else requestAnimationFrame(wFit); });
+$("wEnter").onclick = enterFs; $("wExit").onclick = exitFs;
+document.addEventListener("keydown", e => {
+  if (!fsOn || e.key !== "Escape" || !$("lb").hidden || dlg.open || $("dollDlg").open || $("passDlg").open) return;
+  if (openSid) { openSid = null; renderHall(); } else exitFs();
+});
+$("modeWalk").onclick = () => { setWalkMode(true); enterFs(); }; $("modeList").onclick = () => setWalkMode(false);
 
 /* 作品大圖（燈箱）：點作品圖放大，可縮放、拖曳，手機可雙指縮放 */
 let lbZ = 1, lbPinch = null;
