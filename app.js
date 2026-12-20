@@ -37,8 +37,8 @@ const fmt = ms => { const s = Math.ceil(ms / 1000); return pad(Math.floor(s / 60
 
 /* ---------- Firebase ---------- */
 const configured = firebaseConfig.apiKey && !/請貼上/.test(firebaseConfig.apiKey);
-let auth = null, fs = null;
-if (configured) { const app = initializeApp(firebaseConfig); auth = getAuth(app); fs = getFirestore(app); }
+let auth = null, fs = null, fbApp = null;
+if (configured) { fbApp = initializeApp(firebaseConfig); auth = getAuth(fbApp); fs = getFirestore(fbApp); }
 else { $("cfgWarn").hidden = false; }
 
 function setConn(on, t) { $("cdot").classList.toggle("on", on); $("ctext").textContent = t; }
@@ -358,6 +358,7 @@ function render() {
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
   renderTermBar();
+  if (!hp) rtLeave();
   if (hp) { renderHall(); return; }
   if (pp && !needLogin) { if (role === "teacher" || me) renderPlan(); return; }
   if (needLogin) return;
@@ -517,10 +518,10 @@ function startHall() {
   if (hallStarted || !fs) return; hallStarted = true;
   const fail = () => { $("hallWarn").hidden = false; $("hallWarn").textContent = "展覽館讀取失敗，請重新整理。"; };
   onSnapshot(doc(fs, "live", "term"), s => { const x = s.exists() ? s.data() : {}; curTerm = okTerm(x.cur) ? x.cur : DEF_TERM; termList = [...new Set([DEF_TERM, ...(Array.isArray(x.list) ? x.list.filter(okTerm) : []), curTerm])].sort(); termReady = true; applyTerm(); renderTermBar(); if (page === "hall") renderHall(); else if (page === "plan" && (role === "teacher" || me)) renderPlan(); else if (role === "teacher") renderRecords(); }, () => { termReady = true; });
-  onSnapshot(doc(fs, "live", "hall"), s => { const x = s.exists() ? s.data() : {}; hallCfg = { guest: x.guest !== false }; if (page === "hall") renderHall(); }, () => { });
+  onSnapshot(doc(fs, "live", "hall"), s => { const x = s.exists() ? s.data() : {}; hallCfg = { guest: x.guest !== false, quests: Array.isArray(x.quests) ? x.quests.filter(q => q && okId(q.id) && typeof q.q === "string").slice(0, 10).map(q => ({ id: q.id, q: str(q.q, 80) })) : [] }; if ($("passDlg").open) renderPass(); if (page === "hall") renderHall(); }, () => { });
   onSnapshot(collection(fs, "gal"), s => { gal = s.docs.map(d => { const x = d.data() || {}; return { g: d.id, name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), intro: str(x.intro, 400) }; }); if (page === "hall") renderHall(); }, fail);
   onSnapshot(collection(fs, "gworks"), s => { works = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, term: tOf(x), cls: str(x.cls, 20), g: str(x.g, 64), t: str(x.t, 40), d: str(x.d, 300), thumb: typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? x.thumb : "", at: +x.at || 0 }; }); if (page === "hall") renderHall(); }, fail);
-  onSnapshot(collection(fs, "gcomments"), s => { comments = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, booth: str(x.booth, 64), work: str(x.work, 64), by: str(x.by, 128), name: str(x.name, 20), text: str(x.text, 200), stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || 0, guest: x.guest === true }; }); if (page === "hall") renderBooth(); }, () => { });
+  onSnapshot(collection(fs, "gcomments"), s => { comments = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, booth: str(x.booth, 64), work: str(x.work, 64), by: str(x.by, 128), name: str(x.name, 20), text: str(x.text, 200), stars: Math.max(0, Math.min(5, x.stars | 0)), at: +x.at || 0, guest: x.guest === true }; }); if (page === "hall") { renderBooth(); if (wMode && WG) renderHall(); } if ($("passDlg").open) renderPass(); }, () => { });
 }
 // 學生第一次佈置攤位時，建立匿名攤位代號
 async function ensureG() {
@@ -619,7 +620,7 @@ function renderHall() {
   $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${myG && b.g === myG ? " mine" : ""}" data-b="${esc(b.k)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.g) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
   $("floor").hidden = !bs.length || wMode;
   $("modeWalk").setAttribute("aria-pressed", wMode); $("modeList").setAttribute("aria-pressed", !wMode);
-  $("walk").hidden = !bs.length || !wMode; if (wMode && bs.length) renderWalk(bs); else if (!bs.length) $("wCard").hidden = true;
+  $("walk").hidden = !bs.length || !wMode; if (wMode && bs.length) { renderWalk(bs); if (h && !q) rtJoin(h.L); } else { if (!bs.length) $("wCard").hidden = true; rtLeave(); }
   $("floorNote").textContent = !H.hs.length ? "展覽館還沒有作品。學生登入後按「佈置我的攤位」上傳，第一件作品上傳後就會開館。" : !bs.length ? "找不到符合的攤位。" : "";
   renderBooth(); renderMy();
 }
@@ -713,7 +714,7 @@ $("bWorks").onclick = async e => {
 /* ---------- 漫步逛展：方向鍵操控小人 ---------- */
 let wMode = ls.get("ai-walk", true), wSig = "", wHall = -1, wRaf = 0, wLast = 0, wNear = null, wScale = 1, wOpenAfter = null;
 const WK = new Set(), RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70 };
+const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70, BALL: 150 };
 let WG = null; // 展場幾何
 const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
 // 角色：Q 版人物圖（img/chars/），舊的角色代號自動對應到新角色
@@ -723,11 +724,13 @@ const AV_OLD = { person: "c19", cat: "c04", bear: "c05", chick: "c07", dino: "c2
 const avKey = k => AVATARS[k] ? k : AVATARS[AV_OLD[k]] ? AV_OLD[k] : "c19";
 const charImg = (k, cls = "") => `<img class="ch ${cls}" src="${AVATARS[avKey(k)].src}" alt="" draggable="false">`;
 let myAv = avKey(ls.get("ai-avatar", "c19"));
+
 // 展覽館走路用：12 格走路動畫（img/walk/），第 0 格是站立姿勢
 const AVSVG = k => `<span class="sp" style="background-image:url(img/walk/${avKey(k)}.webp)"></span>`;
 // 手機（窄螢幕）：地圖不縮小，改用鏡頭跟著角色移動
 const wMobile = () => { const w = $("walk").clientWidth || innerWidth || 1000; return w < 700; };
-function wCols(n) { return wMobile() ? -1 : Math.max(2, Math.min(5, n)); }
+const dCols = n => Math.max(2, Math.min(7, Math.ceil(Math.sqrt(n * 1.8))));
+function wCols(n) { return wMobile() ? -1 : dCols(n); }
 // 手機：橫向走廊，攤位掛在牆上排成一排，角色在地上左右走
 const RW = { BW: 230, BH: 236, GAP: 64, M: 100, TOP: 22, FLOOR: 330, H: 362 };
 function wGeomRow(n) {
@@ -735,19 +738,25 @@ function wGeomRow(n) {
   for (let i = 0; i < n; i++) rects.push({ x: RW.M + i * (RW.BW + RW.GAP), y: RW.TOP, w: RW.BW, h: RW.BH, r: 0, c: i });
   return { row: true, cols: -1, rows: 1, w, h: RW.H, rects, aisles: [RW.FLOOR], cors: [RW.M / 2, w - RW.M / 2], floor: RW.FLOOR };
 }
-function wGeom(n) {
-  if (wMobile()) return wGeomRow(n);
-  const cols = wCols(n), rows = Math.max(1, Math.ceil(n / cols));
-  const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = WL.TOP + rows * (WL.BH + WL.AISLE) + WL.BOT;
-  const rects = []; for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols); rects.push({ x: WL.M + c * (WL.BW + WL.GAP), y: WL.TOP + r * (WL.BH + WL.AISLE), w: WL.BW, h: WL.BH, r, c }); }
-  const aisles = []; for (let r = 0; r < rows; r++) aisles.push(WL.TOP + r * (WL.BH + WL.AISLE) + WL.BH + WL.AISLE / 2);
+// 電腦版：古代圖書館大廳。上方是水晶球人氣榜，書櫃排成幾排，下方是大門
+function wGeomDesk(n) {
+  const cols = dCols(n), rows = Math.max(1, Math.ceil(n / cols)), top = WL.TOP + (n >= 3 ? WL.BALL : 0);
+  const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = top + rows * (WL.BH + WL.AISLE) + WL.BOT;
+  const rects = []; for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols); rects.push({ x: WL.M + c * (WL.BW + WL.GAP), y: top + r * (WL.BH + WL.AISLE), w: WL.BW, h: WL.BH, r, c }); }
+  const aisles = []; for (let r = 0; r < rows; r++) aisles.push(top + r * (WL.BH + WL.AISLE) + WL.BH + WL.AISLE / 2);
   const cors = [WL.M / 2]; for (let c = 1; c < cols; c++) cors.push(WL.M + c * (WL.BW + WL.GAP) - WL.GAP / 2); cors.push(w - WL.M / 2);
-  return { cols, rows, w, h, rects, aisles, cors };
+  const ball = n >= 3 ? { x: w / 2 - 200, y: 26, w: 400, h: 124 } : null;
+  return { cols, rows, w, h, rects, aisles, cors, ball };
+}
+function wGeom(n) {
+  if (wMobile()) { const g = wGeomRow(n); g.desk = wGeomDesk(n); return g; }
+  return wGeomDesk(n);
 }
 const front = R => WG && WG.row ? { x: R.x + R.w / 2, y: WG.floor } : { x: R.x + R.w / 2, y: R.y + R.h + 30 };
 function blocked(x, y) {
   if (WG && WG.row) return x < 24 || x > WG.w - 24;
   if (!WG || x < 14 || y < 20 || x > WG.w - 14 || y > WG.h - 6) return true;
+  const B = WG.ball; if (B && x > B.x - 12 && x < B.x + B.w + 12 && y > B.y - 4 && y < B.y + B.h + 14) return true;
   return WG.rects.some(R => x > R.x - 12 && x < R.x + R.w + 12 && y > R.y - 4 && y < R.y + R.h + 10);
 }
 const nearestOf = (arr, v) => arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, arr[0]);
@@ -759,20 +768,28 @@ function wRoute(P, T) {
   pts.push({ x: T.x, y: yt }, { x: T.x, y: T.y });
   return pts;
 }
+// 人氣：點評數 + 平均星數
+function boothScore(b) { const cs = comments.filter(c => c.booth === b.g), rs = cs.filter(c => c.stars > 0); return cs.length + (rs.length ? rs.reduce((t, c) => t + c.stars, 0) / rs.length * 2 : 0); }
 function renderWalk(bs) {
   const box = $("wFloor"); if (!box) return;
-  const sig = wCols(bs.length) + "|" + hallI + "|" + bs.map(b => b.g + ":" + (b.works[0]?.id || "") + ":" + b.name + ":" + (visited.has(b.g) ? 1 : 0)).join(",");
+  const got = stampSet(), cnt = b => comments.filter(c => c.booth === b.g).length, npc = !RM() && !RT.live;
+  const sig = wCols(bs.length) + "|" + hallI + "|" + dollStr(myDoll) + "|" + npc + "|" + bs.map(b => b.g + ":" + (b.works[0]?.id || "") + ":" + b.name + ":" + (visited.has(b.g) ? 1 : 0) + (got.has(b.g) ? 1 : 0) + cnt(b)).join(",");
   if (sig !== wSig) {
     wSig = sig; wNear = null; WG = wGeom(bs.length); WG.bs = bs;
     box.style.width = WG.w + "px"; box.style.height = WG.h + "px";
-    box.innerHTML = bs.map((b, i) => { const R = WG.rects[i], c = b.works[0]; return `<button class="wb${myG && b.g === myG ? " mine" : ""}" data-wb="${i}" style="left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;z-index:${Math.round(R.y + R.h)}" aria-label="${esc(b.code)} ${esc(b.name)}"><span class="wc">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出"}</span><span class="wl"><b>${esc(b.code)}</b> ${esc(b.name)}${visited.has(b.g) ? " ✓" : ""}</span></button>`; }).join("")
-      + `<div class="wdoor" style="left:${WG.w / 2 - 50}px;top:${WG.h - 22}px">入口</div>`
-      + `<div class="wp me" id="wMe">${AVSVG(myAv)}<i>你</i></div>`
-      + (RM() ? "" : [0, 1, 2].map(k => { const ks = Object.keys(AVATARS).filter(x => x !== myAv), kk = ks[(hallI * 7 + k * 5 + 2) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk)}</div>`; }).join(""));
+    const top3 = WG.ball ? bs.filter(b => b.works[0] && cnt(b)).sort((x, y) => boothScore(y) - boothScore(x)).slice(0, 3) : [];
+    box.innerHTML = `<div class="wshelf" style="left:0;top:0;height:${WG.h}px"></div><div class="wshelf" style="right:0;top:0;height:${WG.h}px"></div>`
+      + (WG.ball ? `<div class="wball" style="left:${WG.ball.x}px;top:${WG.ball.y}px;width:${WG.ball.w}px;height:${WG.ball.h}px"><b>🔮 水晶球預言 · 人氣 TOP 3</b><div>${top3.map((b, i) => `<span><img src="${esc(b.works[0].thumb)}" alt=""><small>${["🥇", "🥈", "🥉"][i]} ${esc(b.name)}</small></span>`).join("") || `<em>還沒有人點評，快去當第一個！</em>`}</div></div>` : "")
+      + [[30, 22], [WG.w - 30, 22], [30, WG.h - 40], [WG.w - 30, WG.h - 40]].map(([x, y]) => `<span class="wcandle" style="left:${x - 10}px;top:${y}px">🕯️</span>`).join("")
+      + bs.map((b, i) => { const R = WG.rects[i], c = b.works[0]; return `<button class="wb${myG && b.g === myG ? " mine" : ""}" data-wb="${i}" style="left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;z-index:${Math.round(R.y + R.h)}" aria-label="${esc(b.code)} ${esc(b.name)}${got.has(b.g) ? "（已點評）" : ""}"><span class="wc">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出"}</span><span class="wl"><b>${esc(b.code)}</b> ${esc(b.name)}${visited.has(b.g) ? " ✓" : ""}${cnt(b) ? ` <small>💬${cnt(b)}</small>` : ""}</span>${got.has(b.g) ? `<span class="wseal" aria-hidden="true">印</span>` : ""}</button>`; }).join("")
+      + `<div class="wdoor" style="left:${WG.w / 2 - 60}px;top:${WG.h - 22}px">圖書館大門</div>`
+      + `<div id="wPeers"></div>`
+      + `<div class="wp me" id="wMe">${figHtml(myDoll)}<i>${authUser ? esc(myName()) + "（你）" : "你"}</i><s class="wemo"></s></div>`
+      + (npc ? [0, 1, 2].map(k => { const ks = Object.keys(AVATARS).filter(x => x !== myAv), kk = ks[(hallI * 7 + k * 5 + 2) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk)}</div>`; }).join("") : "");
     if (wHall !== hallI || !W.me.x || blocked(W.me.x, W.me.y) || (WG.row && W.me.y !== WG.floor) || (!WG.row && W.me.y === RW.FLOOR && WG.h !== RW.H)) { W.me.x = WG.row ? RW.M / 2 + 10 : WG.w / 2; W.me.y = WG.row ? WG.floor : WG.h - 30; W.me.path = []; wHall = hallI; }
-    W.npcs = RM() ? [] : WG.row ? [0, 1, 2].map(k => ({ x: WG.w * (0.3 + k * 0.25), y: WG.floor, dir: 1, walk: false, path: [], wait: 1 + k })) : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
-    $("wChips").innerHTML = WG.row ? bs.map((b, i) => `<button type="button" class="wchip" data-wj="${i}"><b>${esc(b.code.slice(5))}</b> ${esc(b.name)}</button>`).join("") : "";
-    wFit(); drawWalk(); wCheckNear(); wCtl();
+    W.npcs = !npc ? [] : WG.row ? [0, 1, 2].map(k => ({ x: WG.w * (0.3 + k * 0.25), y: WG.floor, dir: 1, walk: false, path: [], wait: 1 + k })) : [0, 1, 2].map(k => ({ x: WG.cors[[0, WG.cors.length - 1, 1][k] % WG.cors.length], y: WG.aisles[k % WG.aisles.length], dir: 1, walk: false, path: [], wait: 1 + k }));
+    $("wChips").innerHTML = WG.row ? bs.map((b, i) => `<button type="button" class="wchip" data-wj="${i}"><b>${esc(b.code.slice(5))}</b> ${esc(b.name)}${got.has(b.g) ? " 印" : ""}</button>`).join("") : "";
+    wFit(); drawWalk(); wCheckNear(); wCtl(); rtPaint(true);
   }
   wStart();
 }
@@ -829,7 +846,7 @@ function wTick(ts) {
     if (n.path.length) { if (stepToward(n, dt, 70)) n.wait = 1.5 + Math.random() * 3; }
     else { n.walk = false; n.wait -= dt; if (n.wait <= 0 && WG.rects.length) { const R = WG.rects[Math.floor(Math.random() * WG.rects.length)], f = front(R); n.path = wRoute(n, { x: f.x + (Math.random() * 40 - 20), y: f.y }); } }
   }
-  drawWalk(); wCheckNear();
+  drawWalk(); wCheckNear(); rtTick(dt);
   wRaf = requestAnimationFrame(wTick);
 }
 function wStart() { if (!wRaf && page === "hall" && wMode && !$("walk").hidden) { wLast = 0; wRaf = requestAnimationFrame(wTick); } }
@@ -870,6 +887,288 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("keyup", e => WK.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 window.addEventListener("blur", () => WK.clear());
+/* ---------- 紙娃娃：自己搭配的角色（分層向量圖） ---------- */
+// 存成短字串，例如 "d|spiky|1|1|dot|0|wizard|book|"（髮型|髮色|膚色|眼睛|衣服色|帽子|配件|耳朵）；動物角色是 "c|c05"
+const DL = {
+  hair: [["short", "短髮"], ["spiky", "刺刺頭"], ["long", "長髮"], ["twin", "雙馬尾"], ["bun", "丸子頭"], ["pony", "馬尾"], ["bob", "妹妹頭"]],
+  hc: ["#2b2b2b", "#6b4226", "#a0522d", "#e9a23b", "#8b1e1e", "#7b6bb8", "#e6e1d6", "#4f8fd0"],
+  sk: ["#ffe8d6", "#ffe0c4", "#f6d0b0", "#e8b896", "#c68e64", "#8d5a3b"],
+  eyes: [["dot", "圓眼"], ["happy", "笑眼"], ["wink", "眨眼"]],
+  top: ["#3b5ba5", "#e76f51", "#2a9d8f", "#f2c14e", "#8b1e1e", "#3b2f5c", "#f4a6b0", "#fffaf0", "#4a7c3a", "#3a3a3a"],
+  hat: [["", "不戴"], ["beret", "貝雷帽"], ["straw", "草帽"], ["cap", "鴨舌帽"], ["wizard", "巫師帽"], ["hood", "書記官兜帽"], ["crown", "皇冠"]],
+  acc: [["", "不戴"], ["scarf", "圍巾"], ["book", "古書"], ["glasses", "圓眼鏡"], ["brush", "畫筆"], ["robe", "星空斗篷"]],
+  ears: [["", "沒有"], ["cat", "貓耳"], ["bear", "熊耳"], ["bunny", "兔耳"]]
+};
+// 稀有服裝：集到幾枚蠟封才解鎖（crown = 集滿大廳所有書櫃）
+const DLOCK = { wizard: 3, hood: 6, robe: 10, crown: "all" };
+const DDEF = { t: "d", hair: "spiky", hc: 1, sk: 1, eyes: "dot", top: 0, hat: "", acc: "", ears: "" };
+const inL = (l, v) => l.some(x => x[0] === v);
+const idx = (v, n) => { v = parseInt(v, 10); return v >= 0 && v < n ? v : 0; };
+function dollParse(s) {
+  const p = String(s || "").split("|");
+  if (p[0] === "c") return { t: "c", k: avKey(p[1]) };
+  if (p[0] !== "d") return null;
+  return { t: "d", hair: inL(DL.hair, p[1]) ? p[1] : "short", hc: idx(p[2], DL.hc.length), sk: idx(p[3], DL.sk.length), eyes: inL(DL.eyes, p[4]) ? p[4] : "dot", top: idx(p[5], DL.top.length), hat: inL(DL.hat, p[6]) ? p[6] : "", acc: inL(DL.acc, p[7]) ? p[7] : "", ears: inL(DL.ears, p[8]) ? p[8] : "" };
+}
+const dollStr = o => o.t === "c" ? "c|" + avKey(o.k) : ["d", o.hair, o.hc, o.sk, o.eyes, o.top, o.hat, o.acc, o.ears].join("|");
+function dollSvg(o, cls = "") {
+  const O = "#3a2a20", W = 4, hc = DL.hc[o.hc] || DL.hc[0], sk = DL.sk[o.sk] || DL.sk[0], tc = DL.top[o.top] || DL.top[0], st = `stroke="${O}" stroke-width="${W}" stroke-linejoin="round"`;
+  const back = {
+    long: `<path d="M38 100 Q36 40 100 36 Q164 40 162 100 L166 176 Q150 186 136 170 L64 170 Q50 186 34 176Z" fill="${hc}" ${st}/>`,
+    twin: `<circle cx="36" cy="112" r="22" fill="${hc}" ${st}/><circle cx="164" cy="112" r="22" fill="${hc}" ${st}/>`,
+    bun: `<circle cx="100" cy="36" r="22" fill="${hc}" ${st}/>`,
+    pony: `<path d="M150 70 Q190 90 176 150 Q160 130 150 110Z" fill="${hc}" ${st}/>`
+  }[o.hair] || "";
+  const front = {
+    short: `<path d="M44 96 Q40 44 100 42 Q160 44 156 96 Q140 74 118 78 Q104 62 90 78 Q64 72 44 96Z" fill="${hc}" ${st}/>`,
+    spiky: `<path d="M42 98 L48 60 L36 56 L62 46 L60 30 L84 42 L96 24 L108 42 L132 28 L132 48 L160 52 L150 64 L158 98 Q138 76 120 80 L110 66 L96 82 L80 70 Q60 78 42 98Z" fill="${hc}" ${st}/>`,
+    long: `<path d="M44 100 Q42 46 100 44 Q158 46 156 100 Q130 70 100 66 Q70 70 44 100Z" fill="${hc}" ${st}/>`,
+    twin: `<path d="M44 98 Q40 44 100 42 Q160 44 156 98 Q146 72 126 80 L100 64 L74 80 Q54 72 44 98Z" fill="${hc}" ${st}/>`,
+    bun: `<path d="M44 96 Q42 46 100 44 Q158 46 156 96 Q150 70 128 66 Q100 58 72 66 Q50 70 44 96Z" fill="${hc}" ${st}/>`,
+    pony: `<path d="M44 98 Q40 44 100 42 Q160 44 156 98 Q130 64 84 70 Q60 76 44 98Z" fill="${hc}" ${st}/>`,
+    bob: `<path d="M40 130 Q30 44 100 42 Q170 44 160 130 Q150 128 148 104 Q120 66 100 74 Q74 66 52 104 Q50 128 40 130Z" fill="${hc}" ${st}/>`
+  }[o.hair] || "";
+  const hat = {
+    wizard: `<path d="M30 70 Q100 52 170 70 Q174 82 100 80 Q26 82 30 70Z" fill="#5b3a8a" ${st}/><path d="M58 68 L104 0 Q118 -8 120 10 L142 68Z" fill="#6f4aa8" ${st}/><path d="M62 60 L140 60" stroke="#f2c14e" stroke-width="8"/><path d="M100 26 l4 9 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1Z" fill="#f2c14e"/>`,
+    beret: `<ellipse cx="96" cy="52" rx="62" ry="22" fill="#c0392b" ${st}/><circle cx="96" cy="30" r="6" fill="#c0392b" stroke="${O}" stroke-width="3"/>`,
+    crown: `<path d="M62 52 L62 20 L80 36 L100 14 L120 36 L138 20 L138 52Z" fill="#f2c14e" ${st}/><circle cx="100" cy="40" r="5" fill="#e63946"/>`,
+    straw: `<ellipse cx="100" cy="58" rx="78" ry="18" fill="#e9c46a" ${st}/><path d="M58 58 Q60 20 100 20 Q140 20 142 58Z" fill="#e9c46a" ${st}/><path d="M60 50 L140 50" stroke="#2a9d8f" stroke-width="7"/>`,
+    cap: `<path d="M48 70 Q50 26 100 26 Q150 26 152 70Z" fill="#3b5ba5" ${st}/><path d="M120 66 Q160 60 182 74 Q160 82 124 76Z" fill="#2f4a8a" ${st}/>`,
+    hood: `<path d="M30 120 Q24 30 100 28 Q176 30 170 120 Q160 80 100 78 Q40 80 30 120Z" fill="#2f4a3a" ${st}/>`
+  }[o.hat] || "";
+  const ears = {
+    cat: `<path d="M48 70 L50 26 L84 50Z M152 70 L150 26 L116 50Z" fill="${hc}" ${st}/><path d="M56 56 L57 38 L72 49Z M144 56 L143 38 L128 49Z" fill="#f4a6b0"/>`,
+    bear: `<circle cx="52" cy="50" r="18" fill="${hc}" ${st}/><circle cx="148" cy="50" r="18" fill="${hc}" ${st}/>`,
+    bunny: `<ellipse cx="74" cy="22" rx="13" ry="34" fill="#fff" ${st}/><ellipse cx="126" cy="22" rx="13" ry="34" fill="#fff" ${st}/><ellipse cx="74" cy="24" rx="5" ry="22" fill="#f4a6b0"/><ellipse cx="126" cy="24" rx="5" ry="22" fill="#f4a6b0"/>`
+  }[o.ears] || "";
+  const acc = {
+    scarf: `<path d="M64 146 Q100 160 136 146 L138 160 Q100 172 62 160Z" fill="#2a9d8f" stroke="${O}" stroke-width="3"/><path d="M118 158 L124 190 L110 188 L106 160Z" fill="#2a9d8f" stroke="${O}" stroke-width="3"/>`,
+    book: `<g transform="translate(140 164) rotate(-12)"><rect width="34" height="40" rx="3" fill="#8b1e1e" stroke="${O}" stroke-width="3"/><path d="M8 0 L8 40" stroke="#f2c14e" stroke-width="3"/></g>`,
+    brush: `<g transform="translate(150 140) rotate(20)"><rect x="-4" y="0" width="8" height="50" rx="3" fill="#c68e64" stroke="${O}" stroke-width="3"/><path d="M-6 0 Q0 -22 6 0Z" fill="#e63946" stroke="${O}" stroke-width="3"/></g>`
+  }[o.acc] || "";
+  const glasses = o.acc === "glasses" ? `<g fill="none" stroke="${O}" stroke-width="3"><circle cx="78" cy="108" r="13"/><circle cx="122" cy="108" r="13"/><path d="M91 108 L109 108"/></g>` : "";
+  const robe = o.acc === "robe" ? `<path d="M58 150 Q24 200 40 224 L160 224 Q176 200 142 150Z" fill="#3b2f5c" ${st}/><path d="M60 200 l3 6 6 1 -5 4 2 6 -6 -3 -6 3 2 -6 -5 -4 6 -1Z M140 190 l3 6 6 1 -5 4 2 6 -6 -3 -6 3 2 -6 -5 -4 6 -1Z" fill="#f2c14e"/>` : "";
+  const eyes = o.eyes === "happy" ? `<path d="M70 110 Q78 100 86 110 M114 110 Q122 100 130 110" stroke="${O}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+    : o.eyes === "wink" ? `<ellipse cx="78" cy="108" rx="6" ry="8" fill="${O}"/><circle cx="80" cy="105" r="2.4" fill="#fff"/><path d="M114 110 Q122 102 130 110" stroke="${O}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+      : `<ellipse cx="78" cy="108" rx="6" ry="8" fill="${O}"/><ellipse cx="122" cy="108" rx="6" ry="8" fill="${O}"/><circle cx="80" cy="105" r="2.4" fill="#fff"/><circle cx="124" cy="105" r="2.4" fill="#fff"/>`;
+  const arm = (d) => `<path d="${d}" stroke="${O}" stroke-width="20" stroke-linecap="round" fill="none"/><path d="${d}" stroke="${tc}" stroke-width="13" stroke-linecap="round" fill="none"/>`;
+  return `<svg class="doll ${cls}" viewBox="-10 -14 220 252" aria-hidden="true">
+ <ellipse cx="100" cy="230" rx="56" ry="9" fill="#0003"/>${back}${robe}
+ <g class="l1"><rect x="72" y="194" width="22" height="30" rx="9" fill="#4a3a5a" ${st}/><ellipse cx="82" cy="226" rx="15" ry="8" fill="#5a3a22" stroke="${O}" stroke-width="3"/></g>
+ <g class="l2"><rect x="106" y="194" width="22" height="30" rx="9" fill="#4a3a5a" ${st}/><ellipse cx="118" cy="226" rx="15" ry="8" fill="#5a3a22" stroke="${O}" stroke-width="3"/></g>
+ <path d="M62 150 Q100 140 138 150 L144 204 Q100 212 56 204Z" fill="${tc}" ${st}/><path d="M90 150 L100 166 L110 150" fill="#fff" stroke="${O}" stroke-width="3"/>
+ ${arm("M62 156 Q40 170 44 192")}${arm("M138 156 Q160 170 156 192")}
+ <circle cx="44" cy="194" r="9" fill="${sk}" stroke="${O}" stroke-width="3"/><circle cx="156" cy="194" r="9" fill="${sk}" stroke="${O}" stroke-width="3"/>
+ ${ears}<ellipse cx="100" cy="100" rx="58" ry="54" fill="${sk}" ${st}/>${eyes}
+ <ellipse cx="66" cy="124" rx="9" ry="5" fill="#f4a6b0" opacity=".8"/><ellipse cx="134" cy="124" rx="9" ry="5" fill="#f4a6b0" opacity=".8"/>
+ <path d="M92 124 Q100 132 108 124" stroke="${O}" stroke-width="3.5" fill="none" stroke-linecap="round"/>${front}${hat}${acc}${glasses}</svg>`;
+}
+// 大廳裡的小人：動物角色用原本的走路動畫，紙娃娃用向量圖
+const figHtml = o => !o || o.t === "c" ? AVSVG(o ? o.k : myAv) : dollSvg(o);
+
+let myDoll = dollParse(ls.get("ai-doll", "")) || { t: "c", k: myAv };
+/* ---------- 集章護照：在誰的書櫃寫過點評，就得到一枚蠟封 ---------- */
+const hallBooths = () => (WG && WG.bs) || (lastHalls && lastHalls.hs[hallI] ? lastHalls.hs[hallI].list : []);
+function stampSet() {
+  const s = new Set(); if (!authUser) return s;
+  for (const c of comments) if (!c.guest && cmMine(c)) s.add(c.booth);
+  return s;
+}
+function stampInfo() {
+  const bs = hallBooths().filter(b => !(myG && b.g === myG)), got = stampSet(), n = bs.filter(b => got.has(b.g)).length;
+  return { bs, got, n, total: bs.length };
+}
+function lockOk(item, info = stampInfo()) {
+  const r = DLOCK[item]; if (!r) return true; if (role === "teacher") return true;
+  return r === "all" ? info.total >= 5 && info.n >= info.total : info.n >= r;
+}
+const lockTxt = item => DLOCK[item] === "all" ? "集滿大廳書櫃" : `${DLOCK[item]} 枚蠟封`;
+const qList = () => Array.isArray(hallCfg.quests) ? hallCfg.quests : [];
+let myQ = {}, qAll = null;
+function renderPass() {
+  const info = stampInfo(), bs = info.bs, mem = isMember();
+  $("pStamps").textContent = `${info.n} / ${info.total}`;
+  $("pBar").style.width = (info.total ? info.n / info.total * 100 : 0) + "%";
+  $("pLv").hidden = role === "teacher";
+  $("pLv").textContent = info.n >= info.total && info.total >= 5 ? "大書記官" : info.n >= 10 ? "資深書記官" : info.n >= 6 ? "書記官" : info.n >= 3 ? "見習書記官" : "新來的讀者";
+  $("pGrid").innerHTML = bs.length ? bs.map(b => { const on = info.got.has(b.g), c = b.works[0]; return `<button type="button" class="pcell${on ? " on" : ""}" data-pgo="${esc(b.k)}" title="${on ? "已點評" : "還沒點評"}：${esc(b.name)}"><span class="pim">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ""}${on ? `<b class="seal">印</b>` : ""}</span><span class="pnm">${esc(b.name)}</span></button>`; }).join("") : `<p class="note">大廳還沒有其他人的書櫃。</p>`;
+  $("pNote").textContent = !authUser ? "登入後，在書櫃寫下點評就能蓋上蠟封。" : role === "teacher" ? "老師帳號：所有服裝都已解鎖，可以預覽學生看到的獎勵。" : "到書櫃前寫一則點評，就會得到那一格的蠟封。";
+  $("pRw").innerHTML = [["wizard", "🧙", "巫師帽"], ["hood", "🗝", "書記官兜帽"], ["robe", "✨", "星空斗篷"], ["crown", "👑", "皇冠"]].map(([k, ic, nm]) => `<div class="prw${lockOk(k, info) ? " got" : ""}"><span>${ic}</span><b>${nm}</b><small>${lockTxt(k)}</small></div>`).join("");
+  // 解謎任務
+  const qs = qList(), opts = hallBooths().map(b => `<option value="${esc(b.g)}">${esc(b.code)} ${esc(b.name)}</option>`).join("");
+  $("pQs").innerHTML = qs.length ? qs.map((q, i) => {
+    const a = myQ[q.id];
+    const ans = role === "student" && me ? (a ? `<div class="qa">✔ 你的答案：${esc(hallBooths().find(b => b.g === a.g)?.name || "（書櫃已移除）")}${a.why ? `・「${esc(a.why)}」` : ""} <button type="button" class="lnk" data-qedit="${esc(q.id)}">修改</button></div>`
+      : `<div class="qf" data-qf="${esc(q.id)}"><select aria-label="選擇書櫃"><option value="">選一個書櫃…</option>${opts}</select><input maxlength="60" placeholder="為什麼？（一句話）"><button type="button" class="btn p" data-qsend="${esc(q.id)}">提交</button></div>`) : "";
+    const tv = role === "teacher" && qAll ? `<details class="qans"><summary>看學生的答案（${qAll.filter(x => x.a[q.id]).length}）</summary><ul>${qAll.filter(x => x.a[q.id]).map(x => `<li><b>${esc(allStudents.find(s => s.sid === x.sid)?.name || x.sid)}</b>：${esc(hallBooths().find(b => b.g === x.a[q.id].g)?.name || "?")}${x.a[q.id].why ? `・「${esc(x.a[q.id].why)}」` : ""}</li>`).join("") || "<li>還沒有人作答。</li>"}</ul></details>` : "";
+    return `<li class="${a ? "done" : ""}"><span class="qn">${a ? "✔" : i + 1}</span><div><div>${esc(q.q)}</div>${ans}${tv}</div></li>`;
+  }).join("") : `<li class="none">${role === "teacher" ? "還沒有任務。在下面輸入題目，一行一題。" : "老師還沒出題。"}</li>`;
+  $("pQEdit").hidden = role !== "teacher";
+  if (role === "teacher" && document.activeElement !== $("pQTxt")) $("pQTxt").value = qs.map(q => q.q).join("\n");
+  $("pQLogin").hidden = mem || !qs.length;
+}
+async function openPass() {
+  if (role === "student" && sid) { try { const s = await getDoc(doc(fs, "hquest", sid)); myQ = s.exists() && s.data().a && typeof s.data().a === "object" ? s.data().a : {}; } catch (e) { myQ = {}; } }
+  if (role === "teacher") { try { qAll = (await getDocs(collection(fs, "hquest"))).docs.map(d => ({ sid: d.id, a: (d.data() || {}).a || {} })); } catch (e) { qAll = []; } }
+  renderPass(); $("passDlg").showModal();
+}
+$("pQs").onclick = async e => {
+  const ed = e.target.closest("[data-qedit]"); if (ed) { delete myQ[ed.dataset.qedit]; renderPass(); return; }
+  const b = e.target.closest("[data-qsend]"); if (!b || role !== "student" || !sid) return;
+  const box = b.closest("[data-qf]"), g = box.querySelector("select").value, why = box.querySelector("input").value.trim().slice(0, 60);
+  if (!g) { box.querySelector("select").focus(); return; }
+  const a = { ...myQ, [b.dataset.qsend]: { g, why } };
+  b.disabled = true;
+  try { await setDoc(doc(fs, "hquest", sid), { a, at: Date.now() }); myQ = a; renderPass(); }
+  catch (er) { b.disabled = false; $("pMsg").textContent = "答案沒有送出，請檢查網路。"; }
+};
+$("pQSave").onclick = async () => {
+  const old = qList(), lines = $("pQTxt").value.split(/\r?\n/).map(l => l.trim().slice(0, 80)).filter(Boolean).slice(0, 10);
+  const quests = lines.map((q, i) => ({ id: (old.find(o => o.q === q) || {}).id || "q" + Date.now().toString(36) + i, q }));
+  try { await setDoc(doc(fs, "live", "hall"), { quests }, { merge: true }); $("pMsg").textContent = "✓ 任務已更新"; }
+  catch (e) { $("pMsg").textContent = "任務沒有儲存，請檢查網路。"; }
+};
+$("pGrid").onclick = e => { const b = e.target.closest("[data-pgo]"); if (!b) return; $("passDlg").close(); const i = WG ? WG.bs.findIndex(x => x.k === b.dataset.pgo) : -1; if (i >= 0 && wMode) wGoTo(i); else openBooth(b.dataset.pgo); };
+$("pClose").onclick = () => $("passDlg").close();
+
+/* ---------- 魔法更衣鏡：紙娃娃換裝 ---------- */
+let dDraft = null, dTab = "hair";
+const DTABS = [["suit", "🐾 動物套裝"], ["hair", "💇 髮型"], ["face", "🙂 臉和五官"], ["top", "👕 衣服"], ["hat", "🎩 帽子"], ["acc", "🎒 配件"], ["ears", "🐱 耳朵"]];
+function openDoll() { dDraft = myDoll.t === "c" ? { t: "c", k: myDoll.k } : { ...myDoll }; if (dDraft.t === "c") dTab = "suit"; renderDoll(); $("dollMsg").textContent = ""; $("dollDlg").showModal(); }
+function renderDoll() {
+  const d = dDraft, info = stampInfo(), base = d.t === "d" ? d : { ...DDEF, t: "d" };
+  $("dPrev").innerHTML = d.t === "c" ? `<img src="${AVATARS[avKey(d.k)].src}" alt="">` : dollSvg(d);
+  $("dTabs").innerHTML = DTABS.map(([k, n]) => `<button type="button" data-dt="${k}" aria-pressed="${k === dTab}">${n}</button>`).join("");
+  const opt = (on, inner, label, attr, lock) => `<button type="button" class="dopt${on ? " on" : ""}${lock ? " lock" : ""}" ${attr}${lock ? ` disabled title="${esc(lock)}"` : ""} aria-pressed="${on}"><span class="dv">${inner}</span><span class="dl">${label}</span>${lock ? `<span class="dlk">🔒 ${esc(lock)}</span>` : ""}</button>`;
+  const sw = (key, list) => `<div class="dsw">${list.map((c, i) => `<button type="button" data-dc="${key}:${i}" aria-pressed="${base[key] === i && d.t === "d"}" style="background:${c}" aria-label="顏色 ${i + 1}"></button>`).join("")}</div>`;
+  const vb = (o, v) => dollSvg({ ...base, ...o }).replace('viewBox="-10 -14 220 252"', `viewBox="${v}"`);
+  let h = "";
+  if (dTab === "suit") h = `<p class="note">原本的動物角色也可以穿去大廳（不能再換裝）。</p><div class="dgrid">${Object.entries(AVATARS).map(([k, v]) => opt(d.t === "c" && d.k === k, `<img src="${v.src}" alt="">`, v.n, `data-dk="${k}"`)).join("")}</div>`;
+  if (dTab === "hair") h = `<div class="dgrid">${DL.hair.map(([k, n]) => opt(d.t === "d" && d.hair === k, vb({ hair: k, hat: "", acc: "", ears: "" }, "20 -4 160 150"), n, `data-dp="hair:${k}"`)).join("")}</div><h4>髮色</h4>${sw("hc", DL.hc)}`;
+  if (dTab === "face") h = `<h4>膚色</h4>${sw("sk", DL.sk)}<h4>眼睛</h4><div class="dgrid">${DL.eyes.map(([k, n]) => opt(d.t === "d" && d.eyes === k, vb({ eyes: k, hat: "", acc: "", ears: "" }, "30 50 140 100"), n, `data-dp="eyes:${k}"`)).join("")}</div>`;
+  if (dTab === "top") h = `<h4>衣服顏色</h4>${sw("top", DL.top)}`;
+  if (dTab === "hat") h = `<div class="dgrid">${DL.hat.map(([k, n]) => opt(d.t === "d" && d.hat === k, vb({ hat: k, acc: "" }, "10 -20 180 160"), n, `data-dp="hat:${k}"`, lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
+  if (dTab === "acc") h = `<div class="dgrid">${DL.acc.map(([k, n]) => opt(d.t === "d" && d.acc === k, vb({ acc: k, hat: "" }, "-10 10 220 230"), n, `data-dp="acc:${k}"`, lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
+  if (dTab === "ears") h = `<div class="dgrid">${DL.ears.map(([k, n]) => opt(d.t === "d" && d.ears === k, vb({ ears: k, hat: "", acc: "" }, "10 -20 180 160"), n, `data-dp="ears:${k}"`)).join("")}</div>`;
+  $("dBody").innerHTML = h;
+  $("dSeal").textContent = role === "teacher" ? "老師帳號：全部服裝已解鎖" : `已集 ${info.n} 枚蠟封，集越多解鎖越多服裝`;
+}
+$("dTabs").onclick = e => { const b = e.target.closest("[data-dt]"); if (b) { dTab = b.dataset.dt; renderDoll(); } };
+$("dBody").onclick = e => {
+  const k = e.target.closest("[data-dk]"), p = e.target.closest("[data-dp]"), c = e.target.closest("[data-dc]");
+  if (k) dDraft = { t: "c", k: k.dataset.dk };
+  else if (p) { const [f, v] = p.dataset.dp.split(":"); dDraft = { ...(dDraft.t === "d" ? dDraft : DDEF), t: "d", [f]: v }; }
+  else if (c) { const [f, v] = c.dataset.dc.split(":"); dDraft = { ...(dDraft.t === "d" ? dDraft : DDEF), t: "d", [f]: +v }; }
+  else return;
+  renderDoll();
+};
+$("dRand").onclick = () => {
+  const pick = l => l[Math.floor(Math.random() * l.length)], info = stampInfo(), ok = l => l.filter(x => lockOk(x[0], info));
+  dDraft = { t: "d", hair: pick(DL.hair)[0], hc: Math.floor(Math.random() * DL.hc.length), sk: Math.floor(Math.random() * DL.sk.length), eyes: pick(DL.eyes)[0], top: Math.floor(Math.random() * DL.top.length), hat: pick(ok(DL.hat))[0], acc: pick(ok(DL.acc))[0], ears: Math.random() < .3 ? pick(DL.ears)[0] : "" };
+  if (dTab === "suit") dTab = "hair"; renderDoll();
+};
+$("dCancel").onclick = () => $("dollDlg").close();
+$("dSave").onclick = async () => {
+  const s = dollStr(dDraft); myDoll = dollParse(s); ls.set("ai-doll", s);
+  if (myDoll.t === "c") { myAv = myDoll.k; ls.set("ai-avatar", myAv); }
+  $("dollDlg").close(); wSig = ""; if (page === "hall") renderHall(); rtSend(true);
+  if (role === "student" && sid) { try { await setDoc(doc(fs, "students", sid), { doll: s, updatedAt: Date.now() }, { merge: true }); if (me) me.doll = s; } catch (e) { } }
+};
+
+/* ---------- 多人同步：大家在大廳裡的位置、外觀和表情（Firebase Realtime Database） ---------- */
+// 位置一律用「電腦版大廳」的座標傳送；手機的橫向走廊會換算到最近的書櫃
+var RT = { mod: null, db: null, room: null, ref: null, off: null, peers: new Map(), live: false, err: "", last: 0, lastW: false, emo: "", emoAt: 0, loading: null };
+const rtOn = () => !!firebaseConfig.databaseURL && !!fbApp;
+async function rtLoad() {
+  if (RT.db || !rtOn()) return RT.db;
+  if (!RT.loading) RT.loading = import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js").then(m => { RT.mod = m; RT.db = m.getDatabase(fbApp); return RT.db; }).catch(e => { RT.err = "load"; console.warn("即時同步載入失敗", e); return null; });
+  return RT.loading;
+}
+const dFront = R => ({ x: R.x + R.w / 2, y: R.y + R.h + 30 });
+const myName = () => role === "teacher" ? "老師" : str((me && me.nick) || "", 20) || "同學";
+function deskPos() {
+  if (!WG) return { x: 0, y: 0 };
+  if (!WG.row) return { x: Math.round(W.me.x), y: Math.round(W.me.y) };
+  const D = WG.desk; if (!D) return { x: 0, y: 0 };
+  const i = wCurIdx(), f = dFront(D.rects[i] || D.rects[0]), off = W.me.x - (WG.rects[i] ? WG.rects[i].x + WG.rects[i].w / 2 : W.me.x);
+  return { x: Math.round(f.x + off * 0.3), y: Math.round(f.y) };
+}
+function localPos(p) {
+  if (!WG || !WG.row) return { x: p.x, y: p.y };
+  const D = WG.desk; if (!D || !D.rects.length) return { x: p.x, y: WG.floor };
+  let bi = 0, bd = 1e9; D.rects.forEach((R, i) => { const f = dFront(R), d = Math.hypot(f.x - p.x, f.y - p.y); if (d < bd) { bd = d; bi = i; } });
+  const R = WG.rects[bi], fx = dFront(D.rects[bi]).x; return { x: R.x + R.w / 2 + (p.x - fx) * 0.6, y: WG.floor };
+}
+function rtState(full) {
+  const p = deskPos(), s = { x: Math.max(0, Math.min(5000, p.x)), y: Math.max(0, Math.min(5000, p.y)), dir: W.me.dir < 0 ? -1 : 1, w: !!W.me.walk, t: RT.mod.serverTimestamp() };
+  if (full) Object.assign(s, { n: myName(), d: dollStr(myDoll), r: role === "teacher" ? "t" : "s", e: RT.emo, et: RT.emoAt });
+  return s;
+}
+async function rtJoin(room) {
+  if (!rtOn() || !room) return;
+  const db = await rtLoad(); if (!db || page !== "hall" || !wMode) return;
+  if (RT.room === room) { if (authUser && !RT.ref) rtSend(true); return; }
+  rtLeave(); RT.room = room; const M = RT.mod;
+  const roomRef = M.ref(db, "hall/" + room);
+  RT.off = M.onValue(roomRef, snap => {
+    const v = snap.val() || {}, now = Date.now(), seen = new Set(); RT.live = true; RT.err = "";
+    for (const [uid, x] of Object.entries(v)) {
+      if (authUser && uid === authUser.uid) continue; if (!x || typeof x.x !== "number" || typeof x.y !== "number") continue;
+      if (typeof x.t === "number" && now - x.t > 10 * 60000 + 120000) continue;
+      seen.add(uid); const o = RT.peers.get(uid) || { dx: null, dy: null, emoUntil: 0, e: "", et: 0 };
+      Object.assign(o, { x: x.x, y: x.y, dir: x.dir === -1 ? -1 : 1, w: !!x.w, n: str(x.n, 20) || "同學", r: x.r === "t" ? "t" : "s", d: str(x.d, 80) });
+      if (x.e && x.et && x.et !== o.et) { o.e = str(x.e, 8); o.et = x.et; if (o.dx !== null) o.emoUntil = now + 4000; }
+      RT.peers.set(uid, o);
+    }
+    for (const k of [...RT.peers.keys()]) if (!seen.has(k)) RT.peers.delete(k);
+    rtPaint(true); wStart();
+  }, e => { RT.err = "denied"; RT.live = false; console.warn("即時同步無法連線", e); rtPaint(true); });
+  if (authUser) rtSend(true);
+  wSig = ""; if (page === "hall") renderHall();
+}
+function rtSend(full) {
+  if (!RT.db || !RT.room || !authUser || !WG) return;
+  const M = RT.mod;
+  if (!RT.ref) { RT.ref = M.ref(RT.db, `hall/${RT.room}/${authUser.uid}`); M.onDisconnect(RT.ref).remove().catch(() => { }); full = true; }
+  RT.last = performance.now(); RT.lastW = !!W.me.walk;
+  (full ? M.set(RT.ref, rtState(true)) : M.update(RT.ref, rtState(false))).catch(e => { if (!RT.err) { RT.err = "write"; console.warn("位置沒有同步", e); rtPaint(true); } });
+}
+function rtLeave() {
+  if (!RT) return;
+  if (RT.off) { RT.off(); RT.off = null; }
+  if (RT.ref) { RT.mod.remove(RT.ref).catch(() => { }); RT.mod.onDisconnect(RT.ref).cancel().catch(() => { }); RT.ref = null; }
+  RT.room = null; RT.peers.clear(); RT.live = false;
+}
+// 每一格畫面：自己的位置有變就送出（最多每 0.2 秒一次），其他人平滑移動到最新位置
+function rtTick(dt) {
+  if (RT.ref) { const t = performance.now(), moved = W.me.walk; if ((moved && t - RT.last > 200) || (!moved && RT.lastW)) rtSend(false); }
+  if (!RT.peers.size) return;
+  for (const [, o] of RT.peers) {
+    const tp = localPos(o);
+    if (o.dx === null) { o.dx = tp.x; o.dy = tp.y; }
+    const dx = tp.x - o.dx, dy = tp.y - o.dy, d = Math.hypot(dx, dy), s = Math.max(240, d * 4) * dt;
+    if (d <= s) { o.dx = tp.x; o.dy = tp.y; o.moving = false; } else { o.dx += dx / d * s; o.dy += dy / d * s; o.moving = true; }
+  }
+  rtPaint(false);
+}
+function rtPaint(rebuild) {
+  const box = $("wPeers"), cnt = $("wOnline"); if (cnt) cnt.textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : RT.err === "denied" || RT.err === "load" ? "多人同步還沒開啟" : rtOn() ? "連線中…" : "";
+  if (!box) return; const now = Date.now();
+  if (rebuild || box.children.length !== RT.peers.size) {
+    box.innerHTML = [...RT.peers].map(([uid, o]) => `<div class="wp peer${o.r === "t" ? " tch" : ""}" data-peer="${esc(uid)}">${figHtml(dollParse(o.d) || { t: "c", k: "c19" })}<i>${o.r === "t" ? "🎓 " : ""}${esc(o.n)}</i><s class="wemo"></s></div>`).join("");
+  }
+  for (const [uid, o] of RT.peers) {
+    const el = box.querySelector(`[data-peer="${CSS.escape(uid)}"]`); if (!el || o.dx === null) continue;
+    place(el, { x: o.dx, y: o.dy, dir: o.dir, walk: o.moving || o.w });
+    const em = el.querySelector(".wemo"), show = o.emoUntil > now ? o.e : ""; if (em.textContent !== show) em.textContent = show;
+  }
+}
+function rtEmote(e) {
+  RT.emo = e; RT.emoAt = Date.now(); const m = $("wMe"); if (m) { const s = m.querySelector(".wemo"); s.textContent = e; clearTimeout(rtEmote.t); rtEmote.t = setTimeout(() => { s.textContent = ""; }, 4000); }
+  if (RT.ref) RT.mod.update(RT.ref, { e, et: RT.emoAt, t: RT.mod.serverTimestamp() }).catch(() => { });
+}
+document.addEventListener("visibilitychange", () => { if (!RT.ref) return; if (document.hidden) { RT.mod.remove(RT.ref).catch(() => { }); } else rtSend(true); });
+
 function renderAvPick() {
   $("avPick").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avb" data-av="${k}" aria-pressed="${k === myAv}" title="${v.n}">${charImg(k)}</button>`).join("");
 }
@@ -931,7 +1230,8 @@ $("meF").onsubmit = async e => {
   } catch (er) { $("meMsg").textContent = "儲存失敗，請檢查網路後再試。"; paintMe(); }
 };
 
-$("avPick").onclick = e => { const b = e.target.closest("[data-av]"); if (!b) return; myAv = b.dataset.av; ls.set("ai-avatar", myAv); renderAvPick(); const m = $("wMe"); if (m) { m.innerHTML = AVSVG(myAv) + "<i>你</i>"; place(m, W.me); } };
+$("wDoll").onclick = openDoll; $("wPass").onclick = openPass;
+$("wEmo").onclick = e => { const b = e.target.closest("[data-emo]"); if (b) rtEmote(b.dataset.emo); };
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
 $("modeWalk").onclick = () => setWalkMode(true); $("modeList").onclick = () => setWalkMode(false);
@@ -1465,7 +1765,9 @@ function subscribe() {
     const d = s.data(), first = !me;
     me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), av: cleanAv(d.av), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
-    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); }
+    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); if (myDoll.t === "c") myDoll = { t: "c", k: myAv }; }
+    if (typeof d.doll === "string" && dollParse(d.doll) && d.doll !== dollStr(myDoll)) { myDoll = dollParse(d.doll); me.doll = d.doll; ls.set("ai-doll", d.doll); wSig = ""; if (page === "hall") renderHall(); }
+    if (first && RT && RT.ref) rtSend(true);
     if (first) { render(); logEnter(); beat(true); } else { renderMine(); if (page === "me") render(); else { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; } }
   }));
   const reP = () => { if (page === "plan") { if (role === "student") { if (!pSaveT) renderPlanStudent(); else { const st = $("pSt"); } } else renderPlan(); } };
@@ -1482,13 +1784,13 @@ function subscribe() {
   unsubs.push(onSnapshot(collection(fs, "clouds"), s => { clouds = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), words: Array.isArray(x.words) ? x.words.filter(w => typeof w === "string").map(normW).filter(Boolean).slice(0, 3) : [] }; }); renderCloud(); }, () => { }));
   if (role === "student") unsubs.push(onSnapshot(doc(fs, "gidOf", sid), s => { myG = s.exists() && okId(s.data().g) ? s.data().g : null; if (page === "hall") renderHall(); }, () => { }));
   if (role === "teacher") { unsubs.push(onSnapshot(collection(fs, "gmap"), s => { gOfSid = {}; sidOfG = {}; s.docs.forEach(d => { const x = str(d.data().sid, 20); gOfSid[x] = d.id; sidOfG[d.id] = x; }); if (page === "hall") renderHall(); }, () => { })); migrateHall().then(anonComments); }
-  const onCA = s => { cAuth = {}; s.docs.forEach(d => { const x = d.data() || {}; cAuth[d.id] = { by: str(x.by, 128), sid: str(x.sid, 20), name: str(x.name, 20) }; }); if (page === "hall") renderBooth(); };
+  const onCA = s => { cAuth = {}; s.docs.forEach(d => { const x = d.data() || {}; cAuth[d.id] = { by: str(x.by, 128), sid: str(x.sid, 20), name: str(x.name, 20) }; }); if (page === "hall") { renderBooth(); if (wMode && WG) renderHall(); } };
   if (role === "teacher") unsubs.push(onSnapshot(collection(fs, "gcauthors"), onCA, () => { }));
   if (role === "student") unsubs.push(onSnapshot(query(collection(fs, "gcauthors"), where("by", "==", authUser.uid)), onCA, () => { }));
 }
 
 async function resolveRole(u) {
-  authUser = u; me = null; cAuth = {}; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
+  rtLeave(); authUser = u; me = null; cAuth = {}; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
   if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
   const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = [];
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";

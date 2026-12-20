@@ -301,6 +301,74 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .me-form input.bad{border-color:#d33}
 .rav{display:inline-grid;vertical-align:middle;margin-right:6px;width:28px;height:28px}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font-size:12pt}#printArea h2{page-break-before:always}#printArea h2:first-of-type{page-break-before:auto}}
+
+/* ===== 古代圖書館大廳 ===== */
+.wtool{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wtool .btn{background:#2a1a10;color:#f3dfa8;border-color:#b8892a}
+.wemos{display:flex;gap:2px;background:#2a1a10;border:1px solid #b8892a;border-radius:99px;padding:2px 6px}
+.wemos button{all:unset;cursor:pointer;font-size:22px;line-height:1;padding:6px 5px;border-radius:8px}.wemos button:hover,.wemos button:focus-visible{background:#ffffff22;outline:2px solid #f3dfa8}
+.wonline{font-size:14px;font-weight:700;color:var(--mut)}
+.wstage{background:#0e0906;border:3px solid #b8892a;box-shadow:inset 0 0 0 2px #2b1a10}
+.wfloor{background-color:#3d2a1b;background-image:linear-gradient(#0000 31px,#2e1f14 32px),linear-gradient(90deg,#0000 95px,#2e1f14 96px);background-size:96px 32px}
+.wfloor:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:99998;background:radial-gradient(ellipse at 50% 45%,#0000 50%,#0008 100%)}
+.wshelf{position:absolute;width:22px;z-index:1;border:3px solid #1a0f08;background:repeating-linear-gradient(0deg,#7a2a1f 0 9px,#2f4a3a 9px 16px,#8a6a2a 16px 21px,#3b2f5c 21px 30px,#1a0f08 30px 33px)}
+.wcandle{position:absolute;font-size:22px;z-index:2;filter:drop-shadow(0 0 10px #ffb347);pointer-events:none}
+.wball{position:absolute;z-index:2;display:grid;align-content:center;justify-items:center;gap:6px;text-align:center;color:#e8dcff;background:radial-gradient(circle at 50% 40%,#3b2a6b,#140c2a);border:5px solid #b8892a;border-radius:50% 50% 14px 14px/34% 34% 14px 14px;box-shadow:0 0 36px #8a6aff77;font-size:14px;pointer-events:none}
+.wball>div{display:flex;gap:14px}.wball span{display:grid;justify-items:center;gap:2px}.wball img{width:62px;height:46px;object-fit:cover;border:2px solid #f2c14e;border-radius:4px;background:#fff}.wball small{font-size:11px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wball em{font-size:12px;opacity:.8}
+.wb{background:#f3e7c9;border:5px solid #b8892a;border-bottom:5px solid #b8892a;border-radius:4px;box-shadow:0 0 0 2px #5a3a12,0 8px 12px #000a}
+.wb .wc{background:#e9dcbc}
+.wb .wl{background:linear-gradient(#f1e2b8,#d9c08a);color:#3a2416;border-top:1px solid #8a6a2a}.wb .wl b{color:#8b1e1e}.wb .wl small{color:#6b4a2a}
+.wb.mine{border-color:#e9c46a}
+.wb.near,.wb:focus-visible{border-color:#ffe08a;box-shadow:0 0 0 3px #fff4,0 0 26px #ffcc66,0 8px 12px #000a}
+.wseal{position:absolute;top:-10px;left:-10px;width:32px;height:32px;border-radius:46% 54% 50% 50%;background:radial-gradient(circle at 35% 35%,#d94a3a,#8b1e1e);border:3px solid #6b1010;color:#f7c8a8;font-size:14px;font-weight:700;display:grid;place-items:center;transform:rotate(-15deg);box-shadow:0 2px 4px #0006}
+.wdoor{width:120px;background:linear-gradient(#6b2d1a,#3a160c);color:#f3dfa8;border:2px solid #c9a227;border-bottom:0}
+.wp i{background:#1a0f08dd;color:#f3dfa8;border:1px solid #8a6a2a;white-space:nowrap}
+.wp.me i{background:#6b2d1a}.wp.tch i{background:#3b1f5c}
+.wp svg.doll{position:absolute;left:-9px;bottom:-2px;width:58px;height:66px;overflow:visible;filter:drop-shadow(0 3px 0 #0003)}
+.wp.flip svg.doll{transform:scaleX(-1)}
+.wp.walking svg.doll{animation:wbob .18s ease-in-out infinite alternate}
+.wp .wemo{position:absolute;left:50%;top:-62px;transform:translateX(-50%);font-size:26px;text-decoration:none;filter:drop-shadow(0 2px 2px #0006);pointer-events:none}
+.wp .wemo:empty{display:none}
+.wfloor.rowm{background-color:#3d2a1b;background-image:linear-gradient(to bottom,#2b1a10 0,#2b1a10 272px,#b8892a 272px,#b8892a 280px,#0000 280px)}
+.wcard{background:#f3e7c9;border:3px solid #b8892a;color:#3a2416}
+@media (prefers-reduced-motion:reduce){.wp.walking svg.doll{animation:none}}
+/* 更衣鏡 */
+.ddlg{width:min(1000px,96vw);padding:0;background:#1a0f08;color:#3a2416}
+.dwrap{display:grid;grid-template-columns:minmax(240px,340px) 1fr;min-height:560px}
+.dleft{display:grid;align-content:start;gap:12px;padding:22px;background:radial-gradient(ellipse at 50% 35%,#3a2616,#120c08 80%)}
+.dmirror{position:relative;height:380px;border-radius:150px 150px 18px 18px;border:10px solid #b8892a;box-shadow:0 0 0 3px #5a3a12,0 0 40px #ffcc6655,inset 0 0 60px #0008;background:radial-gradient(ellipse at 50% 35%,#5b4a7a,#241a35 70%);display:grid;place-items:end center;overflow:hidden}
+.dmt{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:linear-gradient(#f1e2b8,#d9c08a);border:2px solid #8a6a2a;border-radius:12px;padding:2px 12px;font-weight:700;font-size:14px;white-space:nowrap;z-index:2}
+.dprev{position:relative;z-index:2;margin-bottom:26px;width:220px;height:252px;display:grid;place-items:end center}.dprev svg{width:220px;height:252px}.dprev img{width:180px;height:200px;object-fit:contain}
+.drug{position:absolute;bottom:18px;width:220px;height:40px;border-radius:50%;background:radial-gradient(#6b1f2a,#3a0f18);border:3px double #c9a227}
+.dleft .btn{background:#2a1a10;color:#f3dfa8;border-color:#b8892a}.dleft .btn.p{background:linear-gradient(#e0b84a,#a07a2a);color:#1a0f08;font-weight:700}.dleft .note{color:#e8d5a8}
+.dright{background:#efe2bf;padding:18px 20px;display:grid;align-content:start;gap:10px;max-height:min(86vh,720px);overflow:auto}
+.dseal{background:#6b2d1a;color:#f3dfa8;border-radius:12px;padding:3px 10px;font-size:13px}
+.dtabs{display:flex;flex-wrap:wrap;gap:6px}.dtabs button{font:inherit;font-size:14px;padding:6px 12px;border-radius:10px;border:2px solid #8a6a2a;background:#d9c08a;color:#3a2416;cursor:pointer;min-height:40px}.dtabs button[aria-pressed=true]{background:#fff8e6;font-weight:700;box-shadow:0 0 0 2px #8b1e1e}
+.dbody h4{margin:10px 0 6px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.dopt{position:relative;display:grid;grid-template-rows:1fr auto;height:118px;padding:0;border-radius:12px;border:2px solid #d4bd88;background:#fffaf0;cursor:pointer;overflow:hidden;font:inherit;color:#3a2416}
+.dopt .dv{display:grid;place-items:center;overflow:hidden}.dopt .dv svg{width:86px;height:86px}.dopt .dv img{width:70px;height:80px;object-fit:contain}
+.dopt .dl{font-size:12px;background:#f3e7c9;border-top:1px solid #d4bd88;padding:2px 0}
+.dopt.on{border:3px solid #8b1e1e;box-shadow:0 0 0 3px #f3c9a0}
+.dopt.lock{cursor:not-allowed}.dopt.lock .dv{filter:grayscale(1);opacity:.4}.dopt .dlk{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#3a2416;color:#f3dfa8;font-size:11px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.dsw{display:flex;flex-wrap:wrap;gap:10px}.dsw button{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #8a6a2a;cursor:pointer}.dsw button[aria-pressed=true]{box-shadow:0 0 0 3px #8b1e1e;transform:scale(1.12)}
+@media (max-width:700px){.dwrap{grid-template-columns:1fr}.dmirror{height:300px}.dprev,.dprev svg{width:170px;height:196px}}
+/* 探索手札 */
+.pdlg{width:min(760px,96vw);background:#efe2bf;color:#3a2416;border:6px solid #2b1a10}
+.pdlg .btn{background:#2a1a10;color:#f3dfa8;border-color:#b8892a}.pdlg .btn.p{background:linear-gradient(#e0b84a,#a07a2a);color:#1a0f08}.pdlg .note{color:#6b4a2a}
+.plv{background:#6b2d1a;color:#f3dfa8;border-radius:12px;padding:3px 10px;font-size:13px;font-weight:700}
+.pprog{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px}.pbar{flex:1;height:12px;border-radius:6px;background:#cdb98a;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#b8892a,#8b1e1e)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;background:#f6ecd2;border:2px solid #8a6a2a;border-radius:6px;padding:10px;max-height:260px;overflow:auto}
+.pcell{all:unset;cursor:pointer;display:grid;justify-items:center;gap:2px;font-size:11px;color:#8a7a5a;text-align:center}.pcell:focus-visible{outline:2px solid #8b1e1e}
+.pim{position:relative;width:64px;height:48px;border-radius:4px;border:2px dashed #b8a27a;overflow:visible;display:block}.pim img{width:100%;height:100%;object-fit:cover;filter:grayscale(1);opacity:.5;border-radius:2px}
+.pcell.on{color:#3a2416}.pcell.on .pim{border:2px solid #8b1e1e}.pcell.on .pim img{filter:none;opacity:1}
+.pim .seal{position:absolute;right:-8px;bottom:-8px;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d94a3a,#8b1e1e);color:#f7c8a8;font-size:12px;display:grid;place-items:center;border:2px solid #6b1010;transform:rotate(-12deg)}
+.pnm{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.prw{display:grid;justify-items:center;text-align:center;background:#f6ecd255;border-radius:10px;padding:6px;opacity:.5;font-size:13px}.prw span{font-size:24px}.prw small{font-size:11px;color:#6b4a2a}.prw.got{opacity:1;background:#fff8e6;border:1px solid #b8892a}
+.pqs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pqs li{display:flex;gap:10px;border:1px solid #b8a27a;border-radius:10px;padding:8px 10px;background:#f6ecd2}.pqs li.done{background:#e3ecc8;border-color:#8aa060}.pqs li.none{color:#6b4a2a}
+.qn{flex:none;width:24px;height:24px;border-radius:50%;background:#b8892a;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}.pqs li.done .qn{background:#5a7a3a}
+.qf{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.qf select{width:auto;max-width:100%}.qf input{flex:1;min-width:140px}.qa{font-size:13px;margin-top:4px;color:#3a5a20}
+.qans{font-size:13px;margin-top:4px}.qans ul{margin:4px 0;padding-left:18px}
 </style>
 
 </head>
@@ -550,9 +618,15 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
       <div class="row"><span id="visited" class="note" style="margin:0"></span><button class="btn a" id="myBtn" hidden>佈置我的攤位</button></div>
     </div>
     <div class="warn" id="hallWarn" hidden></div>
-    <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">電腦用方向鍵或 WASD 移動角色；手機用下方的「上一攤／下一攤」或直接點地板。走到攤位前就會看到作品。</span></div>
+    <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">電腦用方向鍵或 WASD 移動角色，也可以直接點地板；手機用下方的「上一攤／下一攤」。走到書櫃前就會看到作品，寫一則點評可以得到蠟封。</span></div>
     <div id="walk" class="walk" hidden>
-      <div class="row" style="gap:8px"><span class="note" style="margin:0">選擇你的角色</span><div id="avPick" class="avpick"></div></div>
+      <div class="wtool">
+        <button type="button" class="btn" id="wDoll">🪞 魔法更衣鏡</button>
+        <button type="button" class="btn" id="wPass">📖 探索手札</button>
+        <div class="wemos" id="wEmo" role="group" aria-label="表情"><button type="button" data-emo="👍" aria-label="送出表情 👍">👍</button><button type="button" data-emo="❤️" aria-label="送出表情 ❤️">❤️</button><button type="button" data-emo="👏" aria-label="送出表情 👏">👏</button><button type="button" data-emo="🎨" aria-label="送出表情 🎨">🎨</button><button type="button" data-emo="😂" aria-label="送出表情 😂">😂</button><button type="button" data-emo="💡" aria-label="送出表情 💡">💡</button><button type="button" data-emo="❓" aria-label="送出表情 ❓">❓</button></div>
+        <span class="wonline" id="wOnline" aria-live="polite"></span>
+        <div id="avPick" hidden></div>
+      </div>
       <div id="wStage" class="wstage"><div id="wFloor" class="wfloor"></div>
       </div>
       <div id="wCtl" class="wctl" hidden>
@@ -620,6 +694,28 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   </form>
 </dialog>
 <script type="module" src="app.js"></script>
+<dialog id="dollDlg" class="ddlg" aria-label="魔法更衣鏡">
+  <div class="dwrap">
+    <div class="dleft"><div class="dmirror"><span class="dmt">🪞 魔法更衣鏡</span><div id="dPrev" class="dprev"></div><div class="drug"></div></div>
+      <div class="row" style="justify-content:center"><button type="button" class="btn" id="dRand">🎲 隨機</button><button type="button" class="btn" id="dCancel">取消</button><button type="button" class="btn p" id="dSave">✨ 穿上</button></div>
+      <p class="note" id="dollMsg" style="text-align:center;margin:0"></p></div>
+    <div class="dright"><div class="row" style="justify-content:space-between;margin:0"><h3 style="margin:0">👘 衣櫥</h3><span class="dseal" id="dSeal"></span></div>
+      <div class="dtabs" id="dTabs"></div><div class="dbody" id="dBody"></div></div>
+  </div>
+</dialog>
+<dialog id="passDlg" class="pdlg" aria-label="古籍探索手札">
+  <div class="row" style="justify-content:space-between;margin:0"><h3 style="margin:0">📖 古籍探索手札</h3><div class="row"><span class="plv" id="pLv"></span><button type="button" class="btn" id="pClose">關閉</button></div></div>
+  <div class="pprog"><div class="pbar"><i id="pBar"></i></div><span>蠟封 <b id="pStamps"></b></span></div>
+  <p class="note" id="pNote" style="margin:4px 0"></p>
+  <div class="pgrid" id="pGrid"></div>
+  <div class="prws" id="pRw"></div>
+  <h4 style="margin:16px 0 6px">🗝 解謎任務</h4>
+  <ol class="pqs" id="pQs"></ol>
+  <p class="note" id="pQLogin" hidden>登入後就能作答。</p>
+  <div id="pQEdit" class="ctl" hidden><label>任務題目（一行一題，最多 10 題）<textarea id="pQTxt" rows="4" placeholder="例如：找一件只用 3 個顏色以內的作品"></textarea></label><div><button type="button" class="btn p" id="pQSave">儲存任務</button></div></div>
+  <p class="note" id="pMsg" aria-live="polite"></p>
+</dialog>
+
 <div id="lb" class="lbox" hidden role="dialog" aria-modal="true" aria-label="作品大圖">
   <div class="lbs" id="lbS"><img id="lbI" alt=""></div>
   <div class="lbbar"><strong id="lbT"></strong><span class="lbtools"><button type="button" class="btn" id="lbOut" aria-label="縮小">－</button><span id="lbP">100%</span><button type="button" class="btn" id="lbIn" aria-label="放大">＋</button><button type="button" class="btn p" id="lbX">關閉</button></span></div>

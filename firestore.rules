@@ -185,6 +185,15 @@ service cloud.firestore {
     }
     // 配對遊戲：學生存自己的成績（每人每個活動一份：最佳成績＋最近 50 次紀錄），班上成員可讀排行
     function intIn(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+    // 展覽館解謎任務的答案：學生寫自己的，老師看全部
+    match /hquest/{sid} {
+      allow read: if isStudent(sid) || isStaff();
+      allow create, update: if isStudent(sid)
+        && request.resource.data.keys().hasOnly(['a', 'at'])
+        && request.resource.data.a is map && request.resource.data.a.size() <= 10
+        && request.resource.data.at is int;
+      allow delete: if isStaff();
+    }
     match /matches/{id} {
       allow read: if member();
       allow create, update: if isStudent(request.resource.data.sid)

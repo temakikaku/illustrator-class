@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "hall": {
+      "$room": {
+        ".read": true,
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && $room.matches(/^[0-9A-Za-z_-]{1,12}$/)",
+          ".validate": "newData.hasChildren(['x', 'y', 't'])",
+          "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000" },
+          "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000" },
+          "dir": { ".validate": "newData.val() === 1 || newData.val() === -1" },
+          "w": { ".validate": "newData.isBoolean()" },
+          "n": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "d": { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "r": { ".validate": "newData.val() === 's' || (newData.val() === 't' && auth.token.email === 'temaki@gmail.com')" },
+          "e": { ".validate": "newData.isString() && newData.val().length <= 8" },
+          "et": { ".validate": "newData.isNumber()" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}
