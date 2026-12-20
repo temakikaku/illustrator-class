@@ -409,6 +409,37 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
   .walk.fs .wtool,.walk.fs .wctl{padding:6px 8px}.walk.fs .wctl .wnav .btn{min-height:40px}
   .walk.fs .wtool .btn{padding:0 10px;font-size:14px}.walk.fs .wemos button{font-size:18px;padding:4px 3px}
 }
+
+/* ===== 大廳風格：參考實景圖書館（淺木地板、拱形書櫃、金色吊燈、墨綠窗簾、綠色圓沙發、發光服務台） ===== */
+.wstage{background:#2a1a10;border-color:#5a3a22}
+.wfloor{background-color:#d9c29c;background-image:linear-gradient(#0000 23px,#c7ad84 24px),linear-gradient(90deg,#0000 139px,#c4a97f 140px),linear-gradient(90deg,#e3cfac 0,#d6bd94 50%,#dcc6a0 100%);background-size:140px 24px,140px 48px,100% 100%}
+.wfloor:after{background:radial-gradient(ellipse at 50% 30%,#fff3d633 0,#0000 45%),radial-gradient(ellipse at 50% 50%,#0000 55%,#3a1f0a55 100%)}
+.wcurtain{position:absolute;width:30px;z-index:1;background:repeating-linear-gradient(90deg,#1d3a2c 0 6px,#2c5442 6px 11px,#173024 11px 15px);box-shadow:inset -4px 0 6px #0006,2px 0 6px #0004}
+.wcurtain.r{box-shadow:inset 4px 0 6px #0006,-2px 0 6px #0004}
+.warch{position:absolute;width:60px;height:128px;z-index:1;border:5px solid #6b4224;border-bottom-width:8px;border-radius:30px 30px 2px 2px;background:linear-gradient(#0000 0 30px,#5a3a22 30px 33px,#0000 33px 62px,#5a3a22 62px 65px,#0000 65px 94px,#5a3a22 94px 97px,#0000 97px),repeating-linear-gradient(90deg,#f3ead8 0 4px,#c9b48a 4px 6px,#e8dcc0 6px 10px,#8fa7b8 10px 12px,#efe4cc 12px 16px,#b65a3c 16px 18px,#f6efe0 18px 22px,#7a8f5a 22px 24px);box-shadow:0 0 0 2px #3b2416,inset 0 6px 10px #ffe7a355}
+.wshelf,.wcandle{display:none}
+.wglow{position:absolute;width:520px;height:340px;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,#ffe7a3aa 0,#ffd27a55 30%,#0000 70%)}
+.wchand{position:absolute;width:140px;height:70px;z-index:4;filter:drop-shadow(0 0 8px #ffd27a) drop-shadow(0 0 20px #ffcc66aa);pointer-events:none}
+.wball{color:#f6e7c1;background:linear-gradient(#6b4224,#4a2c18);border:4px solid #c9a227;border-radius:10px;box-shadow:0 0 0 3px #3b2416,0 10px 24px #3a1f0a88,0 0 40px #ffcc6655;top:auto}
+.wball img{border-color:#e9c46a}
+.wb{background:#fffaf0;border:6px solid #5a3a22;border-radius:3px;box-shadow:0 0 0 2px #c9a227,0 8px 14px #3a1f0a66}
+.wb .wc{background:#f6efe0}
+.wb .wl{background:linear-gradient(#f6ead0,#e6d3a8);border-top:1px solid #b8892a}
+.wb.near,.wb:focus-visible{border-color:#7a4e2c;box-shadow:0 0 0 3px #f2c14e,0 0 26px #ffcc66,0 8px 14px #3a1f0a66}
+.wcounter{position:absolute;z-index:3;border-radius:6px;background:linear-gradient(90deg,#4a2c18,#6b4224 20%,#5a3a22 50%,#6b4224 80%,#4a2c18);border-top:6px solid #7a4e2c;box-shadow:0 10px 18px #ffb34799,0 3px 0 #2b1a10;display:flex;align-items:flex-start;justify-content:space-around;padding-top:4px}
+.wcounter i{width:30px;height:16px;background:#1d1d1d;border:2px solid #444;border-radius:2px;box-shadow:0 0 4px #8fc7ff55}
+.wcounter span{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;color:#f6e7c1;opacity:.85;white-space:nowrap}
+.wsofa{position:absolute;z-index:3;border-radius:50%;background:radial-gradient(circle at 50% 42%,#3f7a5c 0,#2c5c45 45%,#1f4634 68%,#7a4e2c 69%,#5a3a22 78%,#3b2416 82%);box-shadow:0 6px 10px #3a1f0a77}
+.wsofa:after{content:"";position:absolute;inset:26%;border-radius:50%;background:radial-gradient(circle,#2c5c45,#1f4634);box-shadow:inset 0 0 0 3px #173024}
+.wlamp{position:absolute;width:220px;height:220px;border-radius:50%;z-index:1;pointer-events:none;background:radial-gradient(#fff3d633,#0000 65%)}
+.wdoor{background:linear-gradient(#6b4224,#3b2416);color:#f6e7c1;border:2px solid #c9a227;border-bottom:0}
+.wfloor.rowm{background-color:#d9c29c;background-image:linear-gradient(to bottom,#4a2c18 0,#4a2c18 272px,#c9a227 272px,#c9a227 278px,#0000 278px)}
+.walk.fs{background:#2a1a10}
+.walk.fs .wfsbar,.walk.fs .wtool{background:linear-gradient(#4a2c18,#3b2416);border-color:#c9a227}
+.walk.fs .wctl{background:#3b2416}
+.walk.fs .wside{border-left-color:#4a2c18}
+.wtool .btn{background:#4a2c18;border-color:#c9a227}.wemos{background:#4a2c18;border-color:#c9a227}
+.wp i{background:#3b2416dd;border-color:#c9a227}.wp.me i{background:#1f4634}
 </style>
 
 </head>

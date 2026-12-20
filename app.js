@@ -741,12 +741,14 @@ function wGeomRow(n) {
 // 電腦版：古代圖書館大廳。上方是水晶球人氣榜，書櫃排成幾排，下方是大門
 function wGeomDesk(n) {
   const cols = dCols(n), rows = Math.max(1, Math.ceil(n / cols)), top = WL.TOP + (n >= 3 ? WL.BALL : 0);
-  const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = top + rows * (WL.BH + WL.AISLE) + WL.BOT;
+  const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = top + rows * (WL.BH + WL.AISLE) + WL.BOT + (n >= 3 ? 70 : 0);
   const rects = []; for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols); rects.push({ x: WL.M + c * (WL.BW + WL.GAP), y: top + r * (WL.BH + WL.AISLE), w: WL.BW, h: WL.BH, r, c }); }
   const aisles = []; for (let r = 0; r < rows; r++) aisles.push(top + r * (WL.BH + WL.AISLE) + WL.BH + WL.AISLE / 2);
   const cors = [WL.M / 2]; for (let c = 1; c < cols; c++) cors.push(WL.M + c * (WL.BW + WL.GAP) - WL.GAP / 2); cors.push(w - WL.M / 2);
-  const ball = n >= 3 ? { x: w / 2 - 200, y: 26, w: 400, h: 124 } : null;
-  return { cols, rows, w, h, rects, aisles, cors, ball };
+  const ball = n >= 3 ? { x: w / 2 - 200, y: 50, w: 400, h: 104 } : null;
+  // 參考實景：大門左邊是發光的木頭服務台，右邊是綠色圓形沙發
+  const deco = n >= 3 ? [{ t: "counter", x: WL.M + 10, y: h - 96, w: Math.min(260, w / 2 - 150), h: 54 }, { t: "sofa", x: w - WL.M - 130, y: h - 124, w: 112, h: 92 }] : [];
+  return { cols, rows, w, h, rects, aisles, cors, ball, deco };
 }
 function wGeom(n) {
   if (wMobile()) { const g = wGeomRow(n); g.desk = wGeomDesk(n); return g; }
@@ -756,6 +758,7 @@ const front = R => WG && WG.row ? { x: R.x + R.w / 2, y: WG.floor } : { x: R.x +
 function blocked(x, y) {
   if (WG && WG.row) return x < 24 || x > WG.w - 24;
   if (!WG || x < 14 || y < 20 || x > WG.w - 14 || y > WG.h - 6) return true;
+  if (WG.deco && WG.deco.some(D => x > D.x - 12 && x < D.x + D.w + 12 && y > D.y - 4 && y < D.y + D.h + 12)) return true;
   const B = WG.ball; if (B && x > B.x - 12 && x < B.x + B.w + 12 && y > B.y - 4 && y < B.y + B.h + 14) return true;
   return WG.rects.some(R => x > R.x - 12 && x < R.x + R.w + 12 && y > R.y - 4 && y < R.y + R.h + 10);
 }
@@ -778,9 +781,13 @@ function renderWalk(bs) {
     wSig = sig; wNear = null; WG = wGeom(bs.length); WG.bs = bs;
     box.style.width = WG.w + "px"; box.style.height = WG.h + "px";
     const top3 = WG.ball ? bs.filter(b => b.works[0] && cnt(b)).sort((x, y) => boothScore(y) - boothScore(x)).slice(0, 3) : [];
-    box.innerHTML = `<div class="wshelf" style="left:0;top:0;height:${WG.h}px"></div><div class="wshelf" style="right:0;top:0;height:${WG.h}px"></div>`
-      + (WG.ball ? `<div class="wball" style="left:${WG.ball.x}px;top:${WG.ball.y}px;width:${WG.ball.w}px;height:${WG.ball.h}px"><b>🔮 水晶球預言 · 人氣 TOP 3</b><div>${top3.map((b, i) => `<span><img src="${esc(b.works[0].thumb)}" alt=""><small>${["🥇", "🥈", "🥉"][i]} ${esc(b.name)}</small></span>`).join("") || `<em>還沒有人點評，快去當第一個！</em>`}</div></div>` : "")
-      + [[30, 22], [WG.w - 30, 22], [30, WG.h - 40], [WG.w - 30, WG.h - 40]].map(([x, y]) => `<span class="wcandle" style="left:${x - 10}px;top:${y}px">🕯️</span>`).join("")
+    const B = WG.ball, arch = (x0, x1) => { const n = Math.max(0, Math.floor((x1 - x0) / 66)); return Array.from({ length: n }, (_, i) => `<div class="warch" style="left:${x0 + i * 66}px;top:6px"></div>`).join(""); };
+    box.innerHTML = `<div class="wcurtain" style="left:0;top:0;height:${WG.h}px"></div><div class="wcurtain r" style="right:0;top:0;height:${WG.h}px"></div>`
+      + (B ? arch(WL.M - 20, B.x - 70) + arch(B.x + B.w + 70, WG.w - WL.M + 20) : "")
+      + (B ? `<div class="wglow" style="left:${WG.w / 2 - 260}px;top:-120px"></div><svg class="wchand" style="left:${WG.w / 2 - 70}px;top:-6px" viewBox="0 0 140 70" aria-hidden="true"><g fill="none" stroke="#d9a93a" stroke-width="3"><path d="M70 0 V20"/><path d="M14 30 Q70 70 126 30"/><path d="M34 26 Q70 52 106 26"/></g><g fill="#ffe7a3">${[14, 34, 52, 70, 88, 106, 126].map((x, i) => `<circle cx="${x}" cy="${[30, 26, 34, 38, 34, 26, 30][i]}" r="4"/>`).join("")}</g><g fill="#f2c14e">${[20, 44, 70, 96, 120].map(x => `<path d="M${x} 44 l-3 8 h6Z"/>`).join("")}</g></svg>` : "")
+      + (B ? `<div class="wball" style="left:${B.x}px;top:${B.y}px;width:${B.w}px;height:${B.h}px"><b>✨ 本週人氣 TOP 3</b><div>${top3.map((b, i) => `<span><img src="${esc(b.works[0].thumb)}" alt=""><small>${["🥇", "🥈", "🥉"][i]} ${esc(b.name)}</small></span>`).join("") || `<em>還沒有人點評，快去當第一個！</em>`}</div></div>` : "")
+      + (WG.deco || []).map(D => D.t === "counter" ? `<div class="wcounter" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"><i></i><i></i><i></i><span>服務台</span></div>` : `<div class="wsofa" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"></div>`).join("")
+      + [0.2, 0.5, 0.8].flatMap(fx => [0.35, 0.75].map(fy => `<span class="wlamp" style="left:${WG.w * fx - 110}px;top:${WG.h * fy - 110}px"></span>`)).join("")
       + bs.map((b, i) => { const R = WG.rects[i], c = b.works[0]; return `<button class="wb${myG && b.g === myG ? " mine" : ""}" data-wb="${i}" style="left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;z-index:${Math.round(R.y + R.h)}" aria-label="${esc(b.code)} ${esc(b.name)}${got.has(b.g) ? "（已點評）" : ""}"><span class="wc">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出"}</span><span class="wl"><b>${esc(b.code)}</b> ${esc(b.name)}${visited.has(b.g) ? " ✓" : ""}${cnt(b) ? ` <small>💬${cnt(b)}</small>` : ""}</span>${got.has(b.g) ? `<span class="wseal" aria-hidden="true">印</span>` : ""}</button>`; }).join("")
       + `<div class="wdoor" style="left:${WG.w / 2 - 60}px;top:${WG.h - 22}px">圖書館大門</div>`
       + `<div id="wPeers"></div>`
