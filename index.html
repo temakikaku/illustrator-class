@@ -369,6 +369,46 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .qn{flex:none;width:24px;height:24px;border-radius:50%;background:#b8892a;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}.pqs li.done .qn{background:#5a7a3a}
 .qf{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.qf select{width:auto;max-width:100%}.qf input{flex:1;min-width:140px}.qa{font-size:13px;margin-top:4px;color:#3a5a20}
 .qans{font-size:13px;margin-top:4px}.qans ul{margin:4px 0;padding-left:18px}
+
+/* ===== 全螢幕大廳 ===== */
+.wfsbar,.wsidehint{display:none}
+.walk:not(.fs) .wctl{display:none!important}
+.wbody{display:grid;gap:14px}
+.wstage{cursor:default}
+.wenter{position:absolute;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:6px;border:0;background:#0007;color:#f3dfa8;font:inherit;font-size:28px;font-weight:700;cursor:pointer;text-shadow:0 2px 6px #000}
+.wenter span{font-size:56px}.wenter small{font-size:15px;font-weight:400;opacity:.9}
+.wenter:hover,.wenter:focus-visible{background:#0005;outline:3px solid #f2c14e;outline-offset:-6px}
+.walk.fs{position:fixed;inset:0;z-index:9000;margin:0;background:#120c08;display:grid;grid-template-rows:auto 1fr auto;gap:0;overflow:hidden}
+.walk.fs .wenter{display:none}
+.walk.fs .wfsbar{display:flex;align-items:center;gap:14px;padding:8px 18px;background:linear-gradient(#2a1a10,#1a0f08);border-bottom:2px solid #8a6a2a;color:#f3dfa8;font-size:17px}
+.walk.fs .wfsbar b{letter-spacing:2px}.wfspill{background:#6b2d1a;border:1px solid #c9a227;border-radius:20px;padding:2px 12px;font-size:14px}.wfssp{flex:1}
+.walk.fs .wfsbar .wonline,.walk.fs .wtool .wonline{color:#f3dfa8;font-weight:400;font-size:14px}
+.walk.fs .wfsbar .btn{background:#3a2416;color:#f3dfa8;border-color:#b8892a;min-height:36px}
+.walk.fs .wbody{grid-row:2;min-height:0;grid-template-columns:1fr minmax(320px,420px);gap:0}
+.walk.fs .wstage{border:0;border-radius:0;min-height:0}
+.walk.fs .wside{min-height:0;overflow:auto;background:#e9d9b0;background-image:radial-gradient(ellipse at 30% 20%,#f6ead0,#0000 60%);border-left:6px solid #2b1a10;box-shadow:inset 0 0 40px #8a6a2a55;padding:16px;color:#3a2416}
+.walk.fs .wsidehint{display:block;color:#6b4a2a;text-align:center;padding:40px 10px;line-height:1.8}
+.walk.fs .wside:has(#wCard:not([hidden])) .wsidehint,.walk.fs .wside:has(#booth:not([hidden])) .wsidehint{display:none}
+.walk.fs .wside:has(#booth:not([hidden])) #wCard{display:none}
+.walk.fs .wcard{padding:12px;border-radius:10px}
+.walk.fs .wcw figure{width:100%}
+.walk.fs #booth{margin:0!important;background:#f6ecd2;color:#3a2416;border:2px solid #b8892a;padding:14px}
+.walk.fs #booth h2{font-size:22px!important}
+.walk.fs #booth .works{flex-direction:column;overflow:visible}
+.walk.fs #booth .work{flex:none;background:#fffaf0}
+.walk.fs #booth .cols2{grid-template-columns:1fr}
+.walk.fs .wtool{grid-row:3;padding:8px 14px;background:linear-gradient(#2a1a10,#1a0f08);border-top:2px solid #8a6a2a}
+.walk.fs .wtool .wonline{display:none}
+.walk.fs .wctl{grid-row:4;padding:8px 12px;background:#1a0f08;color:#f3dfa8}
+.walk.fs .wctl .note{color:#e8d5a8}
+@media (max-width:760px){
+  .walk.fs .wbody{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .walk.fs .wside{border-left:0;border-top:6px solid #2b1a10}
+  .walk.fs .wfsbar b,.walk.fs .wfspill{display:none}
+  .walk.fs .wfsbar{padding:6px 10px}
+  .walk.fs .wtool,.walk.fs .wctl{padding:6px 8px}.walk.fs .wctl .wnav .btn{min-height:40px}
+  .walk.fs .wtool .btn{padding:0 10px;font-size:14px}.walk.fs .wemos button{font-size:18px;padding:4px 3px}
+}
 </style>
 
 </head>
@@ -620,6 +660,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <div class="warn" id="hallWarn" hidden></div>
     <div class="row" style="margin:0 0 10px"><div class="seg" style="margin:0"><button class="btn" id="modeWalk" aria-pressed="true">漫步逛展</button><button class="btn" id="modeList" aria-pressed="false">列表瀏覽</button></div><span class="note" style="margin:0">電腦用方向鍵或 WASD 移動角色，也可以直接點地板；手機用下方的「上一攤／下一攤」。走到書櫃前就會看到作品，寫一則點評可以得到蠟封。</span></div>
     <div id="walk" class="walk" hidden>
+      <div class="wfsbar"><b>📜 Illustrator 古代圖書館</b><span class="wfspill" id="wHallName"></span><span class="wfssp"></span><span class="wonline" id="wOnline2" aria-live="polite"></span><button type="button" class="btn" id="wExit">✕ 離開大廳</button></div>
       <div class="wtool">
         <button type="button" class="btn" id="wDoll">🪞 魔法更衣鏡</button>
         <button type="button" class="btn" id="wPass">📖 探索手札</button>
@@ -627,14 +668,17 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
         <span class="wonline" id="wOnline" aria-live="polite"></span>
         <div id="avPick" hidden></div>
       </div>
-      <div id="wStage" class="wstage"><div id="wFloor" class="wfloor"></div>
+      <div class="wbody">
+        <div id="wStage" class="wstage" tabindex="-1"><div id="wFloor" class="wfloor"></div>
+          <button type="button" class="wenter" id="wEnter"><span>🚪</span>進入圖書館大廳<small>全螢幕逛展，和同學一起走動</small></button>
+        </div>
+        <aside class="wside" id="wSide"><div id="wCard" class="wcard art" hidden aria-live="polite"></div><div class="wsidehint" id="wSideHint">走到書櫃前，作品和點評會出現在這裡。<br>方向鍵或 WASD 移動，也可以直接點地板。</div></aside>
       </div>
       <div id="wCtl" class="wctl" hidden>
         <div class="row" style="justify-content:space-between"><strong>快速前往攤位</strong><span class="note" id="wProg" style="margin:0"></span></div>
         <div class="wchips" id="wChips"></div>
         <div class="wnav"><button type="button" class="btn" id="wPrev">◀ 上一攤</button><button type="button" class="btn p" id="wGo" disabled>走到攤位前</button><button type="button" class="btn" id="wNext">下一攤 ▶</button></div>
       </div>
-      <div id="wCard" class="wcard art" hidden aria-live="polite"></div>
     </div>
     <div class="floor" id="floor"></div>
     <p class="note" id="floorNote"></p>
