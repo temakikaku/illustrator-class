@@ -46,8 +46,10 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@latest deploy --only firestore:rules --project illustrator-class --non-interactive
 
+      # 服務帳戶若沒有讀取專案資訊的權限會失敗；失敗時請到 Firebase 主控台 → Realtime Database → 規則，貼上 database.rules.json
       - name: 發布 Realtime Database 規則（展覽館多人同步）
         if: steps.key.outputs.ready == 'true'
+        continue-on-error: true
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@latest deploy --only database --project illustrator-class --non-interactive
