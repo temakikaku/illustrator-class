@@ -714,7 +714,7 @@ $("bWorks").onclick = async e => {
 /* ---------- 漫步逛展：方向鍵操控小人 ---------- */
 let wMode = ls.get("ai-walk", true), wSig = "", wHall = -1, wRaf = 0, wLast = 0, wNear = null, wScale = 1, wOpenAfter = null;
 const WK = new Set(), RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 56, TOP: 34, BOT: 70, BALL: 150 };
+const WL = { BW: 150, BH: 130, GAP: 56, AISLE: 96, M: 86, TOP: 34, BOT: 70, BALL: 150 };
 let WG = null; // 展場幾何
 const W = { me: { x: 0, y: 0, dir: 1, walk: false, path: [] }, npcs: [] };
 // 角色：Q 版人物圖（img/chars/），舊的角色代號自動對應到新角色
