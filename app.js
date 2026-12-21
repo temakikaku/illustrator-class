@@ -897,70 +897,88 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("keyup", e => WK.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 window.addEventListener("blur", () => WK.clear());
-/* ---------- 魔法更衣鏡：動物角色＋頭飾、配件（疊在走路動畫上） ---------- */
-// 存成短字串 "c|c05|帽子|配件"；舊的紙娃娃字串 "d|..." 會自動換成動物角色並保留帽子和配件
-// 每個角色的頭頂位置（走路圖第 0 格，128×132 座標）：[頭中心 x, 頭頂 y, 頭寬, 脖子 y, 右手 x, 已經戴帽子]
-const CHF = {
-  c01: [55, 11, 66, 65, 103, 0], c02: [61, 5, 66, 41, 110, 1], c03: [64, 6, 70, 68, 108, 0], c04: [65, 19, 72, 75, 108, 0],
-  c05: [63, 12, 64, 69, 112, 0], c06: [70, 5, 74, 68, 106, 1], c07: [62, 34, 56, 87, 98, 0], c08: [64, 5, 56, 87, 108, 1],
-  c09: [71, 23, 74, 69, 120, 0], c10: [63, 6, 76, 85, 110, 1], c11: [63, 6, 62, 77, 122, 1], c12: [68, 18, 76, 80, 110, 1],
-  c13: [63, 13, 76, 78, 121, 0], c14: [59, 19, 68, 94, 107, 1], c15: [64, 5, 72, 73, 118, 1], c16: [63, 12, 66, 68, 117, 0],
-  c17: [56, 10, 72, 104, 110, 1], c18: [63, 21, 66, 73, 115, 0], c19: [65, 5, 72, 78, 113, 0], c20: [69, 22, 74, 72, 120, 0],
-  c21: [64, 4, 54, 81, 96, 0], c22: [66, 17, 68, 73, 105, 0], c23: [64, 18, 66, 72, 106, 0]
-};
+/* ---------- 魔法更衣鏡：圓頭小朋友（分層向量圖，可換髮型、衣服、頭飾、配件） ---------- */
+// 存成短字串 "k|髮型|髮色|條紋色|下身|下身色|頭飾|配件"，例如 "k|spiky|0|0|s|0|wizard|book"
+// 舊的動物角色（c|...）和紙娃娃（d|...）會自動換成小朋友，保留頭飾和配件
 const DL = {
-  hat: [["", "不戴"], ["beret", "貝雷帽"], ["flower", "花圈"], ["bow", "蝴蝶結"], ["tophat", "紳士帽"], ["wizard", "巫師帽"], ["crown", "皇冠"]],
+  hair: [["spiky", "刺刺頭"], ["bob", "妹妹頭"], ["twin", "雙丸子"], ["ponytail", "馬尾"], ["curly", "捲捲頭"], ["long", "長髮"], ["bun", "丸子頭"]],
+  hc: ["#1e1e1e", "#4a3020", "#6b4226", "#a0522d", "#d9a23b", "#8a8a8a"],
+  st: ["#3b82c4", "#e0443a", "#2a9d8f", "#e76fa0", "#e9a23b", "#7b6bb8", "#4a7c3a", "#2b2b2b"],
+  bt: [["s", "短褲"], ["k", "裙子"]],
+  bc: ["#2f4a8a", "#c0392b", "#2a6f66", "#3b2f5c", "#4a7c3a", "#8b5a2b"],
+  hat: [["", "不戴"], ["sailor", "水手帽"], ["beret", "貝雷帽"], ["flower", "花圈"], ["bow", "蝴蝶結"], ["tophat", "紳士帽"], ["wizard", "巫師帽"], ["crown", "皇冠"]],
   acc: [["", "不帶"], ["book", "古書"], ["brush", "畫筆"], ["lantern", "古書提燈"], ["robe", "星空斗篷"]]
 };
 // 稀有服裝：集到幾枚蠟封才解鎖（crown = 集滿大廳所有書櫃）
 const DLOCK = { wizard: 3, lantern: 6, robe: 10, crown: "all" };
+const TIE = ["#e0443a", "#2f4a8a", "#e0443a", "#f2c14e", "#2a9d8f", "#f4a6b0", "#e0443a", "#e0443a"];
+const DDEF = { t: "k", hair: "spiky", hc: 0, st: 0, bt: "s", bc: 0, hat: "", acc: "" };
 const inL = (l, v) => l.some(x => x[0] === v);
+const idx = (v, n) => { v = parseInt(v, 10); return v >= 0 && v < n ? v : 0; };
+const pickL = (l, v) => inL(l, v) ? v : "";
+// 舊資料：依原本的角色編號挑一個固定的小朋友，大家看起來才不會都一樣
+function kidFrom(seed, hat, acc) {
+  let n = 0; for (const ch of String(seed)) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return { ...DDEF, hair: DL.hair[n % DL.hair.length][0], hc: (n >> 3) % 4, st: (n >> 5) % DL.st.length, bt: (n >> 8) % 2 ? "k" : "s", bc: (n >> 9) % DL.bc.length, hat: pickL(DL.hat, hat), acc: pickL(DL.acc, acc) };
+}
 function dollParse(s) {
   const p = String(s || "").split("|");
-  if (p[0] === "c") return { t: "c", k: avKey(p[1]), hat: inL(DL.hat, p[2]) ? p[2] : "", acc: inL(DL.acc, p[3]) ? p[3] : "" };
-  if (p[0] === "d") return { t: "c", k: "c19", old: 1, hat: inL(DL.hat, p[6]) ? p[6] : "", acc: inL(DL.acc, p[7]) ? p[7] : "" };
+  if (p[0] === "k") return { t: "k", hair: inL(DL.hair, p[1]) ? p[1] : "spiky", hc: idx(p[2], DL.hc.length), st: idx(p[3], DL.st.length), bt: p[4] === "k" ? "k" : "s", bc: idx(p[5], DL.bc.length), hat: pickL(DL.hat, p[6]), acc: pickL(DL.acc, p[7]) };
+  if (p[0] === "c") return { ...kidFrom(p[1] || "c19", p[2], p[3]), old: 1 };
+  if (p[0] === "d") return { ...kidFrom(p.slice(1, 6).join(""), p[6], p[7]), old: 1 };
   return null;
 }
-const dollStr = o => ["c", avKey(o.k), o.hat || "", o.acc || ""].join("|").replace(/\|+$/, "");
-const hatOk = k => !(CHF[avKey(k)] || [])[5];
-const AO = "#3a2a20";
-// 頭飾：畫在「頭寬 100」的座標裡，y = 0 是頭頂，往上是負的
-const HATS = {
-  beret: `<g transform="rotate(-10)"><ellipse cx="0" cy="-6" rx="54" ry="17" fill="#c0392b" stroke="${AO}" stroke-width="6"/><path d="M-40 4 Q0 14 40 4" stroke="#8b1e1e" stroke-width="6" fill="none"/><circle cx="2" cy="-24" r="7" fill="#c0392b" stroke="${AO}" stroke-width="5"/></g>`,
-  flower: [-44, -24, 0, 24, 44].map((x, i) => { const y = -Math.cos(x / 60) * 6 + 2, c = ["#f4a6b0", "#ffe08a", "#ffffff", "#ffe08a", "#f4a6b0"][i]; return `<g transform="translate(${x} ${y})"><circle r="12" fill="${c}" stroke="${AO}" stroke-width="5"/><circle r="4.5" fill="#e76f51"/></g>`; }).join("") + `<path d="M-34 -2 l-6 -10 M34 -2 l6 -10" stroke="#4a7c3a" stroke-width="6" stroke-linecap="round"/>`,
-  bow: `<g transform="translate(30 -2) rotate(14)"><path d="M0 0 L-34 -20 L-30 18Z M0 0 L34 -20 L30 18Z" fill="#e85d8a" stroke="${AO}" stroke-width="6" stroke-linejoin="round"/><circle r="10" fill="#ff8fb1" stroke="${AO}" stroke-width="5"/></g>`,
-  tophat: `<g transform="rotate(-6)"><rect x="-30" y="-62" width="60" height="58" rx="6" fill="#2b2b2b" stroke="${AO}" stroke-width="6"/><rect x="-30" y="-20" width="60" height="12" fill="#8b1e1e"/><ellipse cx="0" cy="-2" rx="50" ry="10" fill="#2b2b2b" stroke="${AO}" stroke-width="6"/></g>`,
-  wizard: `<g transform="rotate(-8)"><path d="M-38 -4 Q-12 -40 8 -96 Q20 -104 22 -90 Q26 -40 38 -4Z" fill="#6f4aa8" stroke="${AO}" stroke-width="6" stroke-linejoin="round"/><ellipse cx="0" cy="-2" rx="60" ry="13" fill="#5b3a8a" stroke="${AO}" stroke-width="6"/><path d="M-34 -16 Q0 -24 34 -16" stroke="#f2c14e" stroke-width="8" fill="none"/><path d="M6 -56 l4 9 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1Z" fill="#f2c14e"/></g>`,
-  crown: `<path d="M-30 4 L-32 -34 L-15 -18 L0 -42 L15 -18 L32 -34 L30 4Z" fill="#f2c14e" stroke="${AO}" stroke-width="6" stroke-linejoin="round"/><circle cx="0" cy="-8" r="6" fill="#e63946"/><circle cx="-18" cy="-6" r="4" fill="#4f8fd0"/><circle cx="18" cy="-6" r="4" fill="#2a9d8f"/>`
-};
-// 手上的東西：畫在右手旁邊（128×132 座標）
-const HELD = {
-  book: `<g transform="rotate(-12)"><rect x="-13" y="-16" width="26" height="32" rx="3" fill="#8b1e1e" stroke="${AO}" stroke-width="3"/><path d="M-7 -16 V16" stroke="#f2c14e" stroke-width="3"/><path d="M0 -6 h8 M0 0 h8" stroke="#f2c14e" stroke-width="2"/></g>`,
-  brush: `<g transform="rotate(24)"><rect x="-3.5" y="-24" width="7" height="36" rx="3" fill="#c68e64" stroke="${AO}" stroke-width="3"/><rect x="-4.5" y="-28" width="9" height="6" fill="#c9c9c9" stroke="${AO}" stroke-width="2.5"/><path d="M-5 -28 Q0 -46 5 -28Z" fill="#e63946" stroke="${AO}" stroke-width="3"/></g>`,
-  lantern: `<path d="M0 -30 V-20" stroke="${AO}" stroke-width="3"/><path d="M-6 -32 Q0 -40 6 -32" stroke="${AO}" stroke-width="3" fill="none"/><rect x="-10" y="-20" width="20" height="5" rx="2" fill="#5a3a22" stroke="${AO}" stroke-width="2.5"/><rect x="-9" y="-15" width="18" height="22" rx="4" fill="#ffd166" stroke="${AO}" stroke-width="3"/><path d="M0 -12 V4" stroke="#e6a23b" stroke-width="2"/><rect x="-10" y="7" width="20" height="5" rx="2" fill="#5a3a22" stroke="${AO}" stroke-width="2.5"/><circle cy="-4" r="16" fill="#ffd16655"/>`
-};
-// 兩層：back（斗篷，畫在角色後面）和 front（頭飾、手上的東西）
-function accSvg(o, layer) {
-  const f = CHF[avKey(o.k)]; if (!f) return "";
-  const [cx, top, w, neck, hx] = f; let s = "";
-  if (layer === "back" && o.acc === "robe") {
-    const a = w * .46, b = w * .8, y0 = neck - 4, y1 = 128;
-    s = `<path d="M${cx - a} ${y0} Q${cx} ${y0 - 8} ${cx + a} ${y0} L${cx + b} ${y1} Q${cx} ${y1 + 6} ${cx - b} ${y1}Z" fill="#3b2f5c" stroke="${AO}" stroke-width="3" stroke-linejoin="round"/><path d="M${cx - b + 10} ${y1 - 14} l2 4 4 1 -3 3 1 4 -4 -2 -4 2 1 -4 -3 -3 4 -1Z M${cx + b - 12} ${y1 - 26} l2 4 4 1 -3 3 1 4 -4 -2 -4 2 1 -4 -3 -3 4 -1Z" fill="#f2c14e"/>`;
-  }
-  if (layer === "front") {
-    if (o.hat && HATS[o.hat] && !f[5]) s += `<g transform="translate(${cx} ${top + w * .14}) scale(${w / 100})">${HATS[o.hat]}</g>`;
-    if (HELD[o.acc]) s += `<g transform="translate(${Math.min(hx, 110)} 100)">${HELD[o.acc]}</g>`;
-  }
-  return s ? `<svg class="dacc ${layer}" viewBox="0 0 128 132" aria-hidden="true">${s}</svg>` : "";
+const dollStr = o => ["k", o.hair, o.hc, o.st, o.bt, o.bc, o.hat, o.acc].join("|").replace(/\|+$/, "");
+let kidN = 0;
+function kidSvg(o, cls = "", vb = "0 -6 120 152") {
+  const O = "#2b2b2b", hc = DL.hc[o.hc] || DL.hc[0], st = DL.st[o.st] || DL.st[0], tie = TIE[o.st] || TIE[0], bc = DL.bc[o.bc] || DL.bc[0], cid = "kb" + (++kidN), S = `stroke="${O}" stroke-width="3"`;
+  const back = {
+    twin: `<ellipse cx="18" cy="62" rx="12" ry="16" fill="${hc}" ${S}/><ellipse cx="102" cy="62" rx="12" ry="16" fill="${hc}" ${S}/>`,
+    ponytail: `<path d="M96 40 Q122 50 112 92 Q104 76 94 66Z" fill="${hc}" ${S}/>`,
+    long: `<path d="M20 50 Q18 110 34 112 L86 112 Q102 110 100 50Z" fill="${hc}" ${S}/>`,
+    bun: `<circle cx="60" cy="14" r="12" fill="${hc}" ${S}/>`
+  }[o.hair] || "";
+  const front = {
+    spiky: `<path d="M20 58 Q16 22 48 16 L52 6 L60 15 L70 5 L72 16 Q102 20 100 58 L92 44 L86 52 L78 40 L70 50 L62 38 L54 50 L46 40 L38 52 L30 44Z" fill="${hc}" ${S} stroke-linejoin="round"/>`,
+    bob: `<path d="M18 80 Q12 16 60 16 Q108 16 102 80 Q98 82 94 78 L94 48 L26 48 L26 78 Q22 82 18 80Z" fill="${hc}" ${S} stroke-linejoin="round"/>`,
+    twin: `<path d="M20 60 Q16 16 60 16 Q104 16 100 60 Q92 44 76 46 L60 40 L44 46 Q28 44 20 60Z" fill="${hc}" ${S} stroke-linejoin="round"/>`,
+    ponytail: `<path d="M20 60 Q16 16 60 16 Q104 16 100 60 Q86 36 54 42 Q32 46 20 60Z" fill="${hc}" ${S} stroke-linejoin="round"/>`,
+    long: `<path d="M20 70 Q14 16 60 16 Q106 16 100 70 Q96 50 88 46 L60 44 L32 46 Q24 50 20 70Z" fill="${hc}" ${S} stroke-linejoin="round"/>`,
+    curly: [[26, 44], [36, 28], [52, 20], [68, 20], [84, 28], [94, 44]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11" fill="${hc}" ${S}/>`).join("") + `<path d="M22 50 Q60 10 98 50 Q80 40 60 42 Q40 40 22 50Z" fill="${hc}"/>`,
+    bun: `<path d="M20 60 Q16 18 60 18 Q104 18 100 60 Q90 42 72 44 Q60 36 48 44 Q30 42 20 60Z" fill="${hc}" ${S} stroke-linejoin="round"/>`
+  }[o.hair] || "";
+  const hat = {
+    sailor: `<path d="M26 30 Q60 0 94 30 Q60 22 26 30Z" fill="#fff" ${S}/><path d="M30 30 Q60 24 90 30 L90 34 Q60 28 30 34Z" fill="#3b82c4" stroke="${O}" stroke-width="2"/>`,
+    beret: `<g transform="rotate(-10 60 20)"><ellipse cx="60" cy="18" rx="38" ry="12" fill="#c0392b" ${S}/><circle cx="60" cy="6" r="4" fill="#c0392b" stroke="${O}" stroke-width="2.5"/></g>`,
+    flower: [[30, 30, "#f4a6b0"], [44, 20, "#ffe08a"], [60, 17, "#fff"], [76, 20, "#ffe08a"], [90, 30, "#f4a6b0"]].map(([x, y, c]) => `<g transform="translate(${x} ${y})"><circle r="7" fill="${c}" stroke="${O}" stroke-width="2.5"/><circle r="2.6" fill="#e76f51"/></g>`).join(""),
+    bow: `<g transform="translate(84 22) rotate(14)"><path d="M0 0 L-16 -10 L-14 10Z M0 0 L16 -10 L14 10Z" fill="#e85d8a" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/><circle r="5" fill="#ff8fb1" stroke="${O}" stroke-width="2"/></g>`,
+    tophat: `<g transform="rotate(-6 60 20)"><rect x="40" y="-16" width="40" height="38" rx="4" fill="#2b2b2b" ${S}/><rect x="40" y="10" width="40" height="7" fill="#8b1e1e"/><ellipse cx="60" cy="21" rx="34" ry="7" fill="#2b2b2b" ${S}/></g>`,
+    wizard: `<g transform="rotate(-8 60 20)"><path d="M32 22 Q50 -4 62 -44 Q70 -50 72 -40 Q76 -4 88 22Z" fill="#6f4aa8" ${S} stroke-linejoin="round"/><ellipse cx="60" cy="22" rx="44" ry="9" fill="#5b3a8a" ${S}/><path d="M64 -10 l3 6 7 1-5 4 2 7-7-4-6 4 2-7-5-4 7-1Z" fill="#f2c14e"/></g>`,
+    crown: `<path d="M40 20 L38 -4 L50 8 L60 -10 L70 8 L82 -4 L80 20Z" fill="#f2c14e" ${S} stroke-linejoin="round"/><circle cx="60" cy="12" r="4" fill="#e63946"/>`
+  }[o.hat] || "";
+  const robe = o.acc === "robe" ? `<path d="M42 98 Q60 92 78 98 L92 136 Q60 142 28 136Z" fill="#3b2f5c" stroke="${O}" stroke-width="2.5"/><path d="M36 128 l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1Z" fill="#f2c14e"/>` : "";
+  const held = {
+    book: `<g transform="translate(90 114) rotate(-12)"><rect x="-9" y="-11" width="18" height="22" rx="2" fill="#8b1e1e" stroke="${O}" stroke-width="2.5"/><path d="M-4 -11 V11" stroke="#f2c14e" stroke-width="2"/></g>`,
+    brush: `<g transform="translate(88 110) rotate(24)"><rect x="-2.5" y="-18" width="5" height="26" rx="2" fill="#c68e64" stroke="${O}" stroke-width="2"/><path d="M-4 -18 Q0 -32 4 -18Z" fill="#e63946" stroke="${O}" stroke-width="2"/></g>`,
+    lantern: `<g transform="translate(90 112)"><circle r="13" fill="#ffd16655"/><path d="M0 -20 V-12" stroke="${O}" stroke-width="2"/><rect x="-7" y="-12" width="14" height="18" rx="3" fill="#ffd166" stroke="${O}" stroke-width="2.5"/></g>`
+  }[o.acc] || "";
+  const arm = d => `<path d="${d}" stroke="${O}" stroke-width="9" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  const leg = (c, x, cx) => `<g class="${c}"><rect x="${x}" y="126" width="9" height="14" fill="#fff6ee" stroke="${O}" stroke-width="2.5"/><ellipse cx="${cx}" cy="141" rx="7" ry="4" fill="${O}"/></g>`;
+  const body = "M44 96 Q60 92 76 96 L80 128 L40 128Z";
+  return `<svg class="doll kid ${cls}" viewBox="${vb}" aria-hidden="true"><ellipse cx="60" cy="143" rx="30" ry="4" fill="#0002"/>${leg("l1", 48, 51)}${leg("l2", 63, 69)}${back}${robe}`
+    + `<clipPath id="${cid}"><path d="${body}"/></clipPath><path d="${body}" fill="#fff"/><g clip-path="url(#${cid})">${[0, 1, 2, 3, 4, 5].map(i => `<rect x="38" y="${98 + i * 6}" width="44" height="3" fill="${st}"/>`).join("")}</g>`
+    + (o.bt === "k" ? `<path d="M40 118 L80 118 L84 130 L36 130Z" fill="${bc}" stroke="${O}" stroke-width="2.5"/>` : `<path d="M41 120 L79 120 L79 130 L62 130 L60 126 L58 130 L41 130Z" fill="${bc}" stroke="${O}" stroke-width="2.5"/>`)
+    + `<path d="${body}" fill="none" stroke="${O}" stroke-width="2.5"/><path d="M50 96 L60 108 L70 96" fill="${tie}" stroke="${O}" stroke-width="2"/><path d="M56 106 L60 118 L64 106Z" fill="${tie}" stroke="${O}" stroke-width="2"/>`
+    + `${arm("M45 100 Q34 108 36 118")}<circle cx="36" cy="120" r="4" fill="#fff6ee" stroke="${O}" stroke-width="2"/>${arm("M75 100 Q86 108 84 118")}`
+    + `<ellipse cx="60" cy="56" rx="40" ry="38" fill="#fff6ee" ${S}/><ellipse cx="46" cy="66" rx="3.2" ry="4.2" fill="${O}"/><ellipse cx="74" cy="66" rx="3.2" ry="4.2" fill="${O}"/>`
+    + `<ellipse cx="36" cy="75" rx="7" ry="5" fill="#f7a1b0" opacity=".85"/><ellipse cx="84" cy="75" rx="7" ry="5" fill="#f7a1b0" opacity=".85"/><path d="M57 77 Q60 80 63 77" stroke="${O}" stroke-width="2" fill="none" stroke-linecap="round"/>`
+    + `${front}${hat}<circle cx="84" cy="120" r="4" fill="#fff6ee" stroke="${O}" stroke-width="2"/>${held}</svg>`;
 }
-// 大廳裡的小人：動物走路動畫，加上頭飾和配件
-const figHtml = o => { o = o || { t: "c", k: myAv }; return accSvg(o, "back") + AVSVG(o.k) + accSvg(o, "front"); };
-// 更衣鏡和手札用的大張預覽（走路圖第 0 格）
-const figBig = o => `<span class="dfig">${accSvg(o, "back")}<span class="sp" style="background-image:url(img/walk/${avKey(o.k)}.webp)"></span>${accSvg(o, "front")}</span>`;
-
-// 舊的紙娃娃（d|...）換成自己選的動物角色
-const myParse = s => { const o = dollParse(s); if (o && o.old) { delete o.old; o.k = myAv; } return o; };
-let myDoll = myParse(ls.get("ai-doll", "")) || { t: "c", k: myAv };
+// 大廳裡的小人
+const figHtml = o => kidSvg(o && o.t === "k" ? o : DDEF);
+// 舊資料換成小朋友時，保留原本的頭飾和配件
+const myParse = s => { const o = dollParse(s); if (o) delete o.old; return o; };
+let myDoll = myParse(ls.get("ai-doll", "")) || myParse("c|" + myAv);
 /* ---------- 集章護照：在誰的書櫃寫過點評，就得到一枚蠟封 ---------- */
 const hallBooths = () => (WG && WG.bs) || (lastHalls && lastHalls.hs[hallI] ? lastHalls.hs[hallI].list : []);
 function stampSet() {
@@ -1025,40 +1043,40 @@ $("pQSave").onclick = async () => {
 $("pGrid").onclick = e => { const b = e.target.closest("[data-pgo]"); if (!b) return; $("passDlg").close(); const i = WG ? WG.bs.findIndex(x => x.k === b.dataset.pgo) : -1; if (i >= 0 && wMode) wGoTo(i); else openBooth(b.dataset.pgo); };
 $("pClose").onclick = () => $("passDlg").close();
 
-/* ---------- 魔法更衣鏡：選動物角色，再戴上頭飾和配件 ---------- */
-let dDraft = null, dTab = "suit";
-const DTABS = [["suit", "🐾 角色"], ["hat", "🎩 頭飾"], ["acc", "🎒 配件"]];
+/* ---------- 魔法更衣鏡：換髮型、衣服、頭飾、配件 ---------- */
+let dDraft = null, dTab = "hair";
+const DTABS = [["hair", "💇 髮型"], ["cloth", "👕 衣服"], ["hat", "🎩 頭飾"], ["acc", "🎒 配件"]];
 function openDoll() { dDraft = { ...myDoll }; renderDoll(); $("dollMsg").textContent = ""; $("dollDlg").showModal(); }
 function renderDoll() {
-  const d = dDraft, info = stampInfo(), canHat = hatOk(d.k);
-  $("dPrev").innerHTML = figBig(d);
+  const d = dDraft, info = stampInfo();
+  $("dPrev").innerHTML = kidSvg(d, "", "-4 -50 128 200");
   $("dTabs").innerHTML = DTABS.map(([k, n]) => `<button type="button" data-dt="${k}" aria-pressed="${k === dTab}">${n}</button>`).join("");
   const opt = (on, inner, label, attr, lock) => `<button type="button" class="dopt${on ? " on" : ""}${lock ? " lock" : ""}" ${attr}${lock ? ` disabled title="${esc(lock)}"` : ""} aria-pressed="${on}"><span class="dv">${inner}</span><span class="dl">${label}</span>${lock ? `<span class="dlk">🔒 ${esc(lock)}</span>` : ""}</button>`;
+  const sw = (key, list, name) => `<div class="dsw">${list.map((c, i) => `<button type="button" data-dc="${key}:${i}" aria-pressed="${d[key] === i}" style="background:${c}" aria-label="${name} ${i + 1}"></button>`).join("")}</div>`;
   let h = "";
-  if (dTab === "suit") h = `<div class="dgrid">${Object.entries(AVATARS).map(([k, v]) => opt(d.k === k, figBig({ t: "c", k }), v.n, `data-dk="${k}"`)).join("")}</div>`;
-  if (dTab === "hat") h = (canHat ? "" : `<p class="note">${esc(AVATARS[avKey(d.k)].n)}本來就戴著帽子，換其他角色才能戴頭飾。</p>`)
-    + `<div class="dgrid">${DL.hat.map(([k, n]) => opt(d.hat === k, figBig({ ...d, k: canHat ? d.k : "c04", hat: k, acc: "" }), n, `data-dp="hat:${k}"`, !canHat && k ? "這個角色已經有帽子" : lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
-  if (dTab === "acc") h = `<div class="dgrid">${DL.acc.map(([k, n]) => opt(d.acc === k, figBig({ ...d, hat: "", acc: k }), n, `data-dp="acc:${k}"`, lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
+  if (dTab === "hair") h = `<div class="dgrid">${DL.hair.map(([k, n]) => opt(d.hair === k, kidSvg({ ...d, hair: k, hat: "", acc: "" }, "", "4 0 112 104"), n, `data-dp="hair:${k}"`)).join("")}</div><h4>髮色</h4>${sw("hc", DL.hc, "髮色")}`;
+  if (dTab === "cloth") h = `<h4>條紋上衣</h4>${sw("st", DL.st, "上衣顏色")}<h4>下身</h4><div class="dgrid">${DL.bt.map(([k, n]) => opt(d.bt === k, kidSvg({ ...d, bt: k, hat: "", acc: "" }, "", "20 86 80 60"), n, `data-dp="bt:${k}"`)).join("")}</div><h4>下身顏色</h4>${sw("bc", DL.bc, "下身顏色")}`;
+  if (dTab === "hat") h = `<div class="dgrid">${DL.hat.map(([k, n]) => opt(d.hat === k, kidSvg({ ...d, hat: k, acc: "" }, "", "0 -48 120 150"), n, `data-dp="hat:${k}"`, lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
+  if (dTab === "acc") h = `<div class="dgrid">${DL.acc.map(([k, n]) => opt(d.acc === k, kidSvg({ ...d, hat: "", acc: k }), n, `data-dp="acc:${k}"`, lockOk(k, info) ? "" : lockTxt(k))).join("")}</div>`;
   $("dBody").innerHTML = h;
   $("dSeal").textContent = role === "teacher" ? "老師帳號：全部服裝已解鎖" : `已集 ${info.n} 枚蠟封，集越多解鎖越多服裝`;
 }
 $("dTabs").onclick = e => { const b = e.target.closest("[data-dt]"); if (b) { dTab = b.dataset.dt; renderDoll(); } };
 $("dBody").onclick = e => {
-  const k = e.target.closest("[data-dk]"), p = e.target.closest("[data-dp]");
-  if (k) dDraft = { ...dDraft, k: k.dataset.dk, hat: hatOk(k.dataset.dk) ? dDraft.hat : "" };
-  else if (p) { const [f, v] = p.dataset.dp.split(":"); dDraft = { ...dDraft, [f]: v || "" }; }
+  const p = e.target.closest("[data-dp]"), c = e.target.closest("[data-dc]");
+  if (p) { const [f, v] = p.dataset.dp.split(":"); dDraft = { ...dDraft, [f]: v || "" }; }
+  else if (c) { const [f, v] = c.dataset.dc.split(":"); dDraft = { ...dDraft, [f]: +v }; }
   else return;
   renderDoll();
 };
 $("dRand").onclick = () => {
-  const pick = l => l[Math.floor(Math.random() * l.length)], info = stampInfo(), ok = l => l.filter(x => lockOk(x[0], info)), k = pick(Object.keys(AVATARS));
-  dDraft = { t: "c", k, hat: hatOk(k) ? pick(ok(DL.hat))[0] : "", acc: pick(ok(DL.acc))[0] };
+  const pick = l => l[Math.floor(Math.random() * l.length)], n = l => Math.floor(Math.random() * l.length), info = stampInfo(), ok = l => l.filter(x => lockOk(x[0], info));
+  dDraft = { t: "k", hair: pick(DL.hair)[0], hc: n(DL.hc), st: n(DL.st), bt: pick(DL.bt)[0], bc: n(DL.bc), hat: pick(ok(DL.hat))[0], acc: pick(ok(DL.acc))[0] };
   renderDoll();
 };
 $("dCancel").onclick = () => $("dollDlg").close();
 $("dSave").onclick = async () => {
   const s = dollStr(dDraft); myDoll = dollParse(s); ls.set("ai-doll", s);
-  myAv = myDoll.k; ls.set("ai-avatar", myAv);
   $("dollDlg").close(); wSig = ""; if (page === "hall") renderHall(); rtSend(true);
   if (role === "student" && sid) { try { await setDoc(doc(fs, "students", sid), { doll: s, updatedAt: Date.now() }, { merge: true }); if (me) me.doll = s; } catch (e) { } }
 };
@@ -1143,7 +1161,7 @@ function rtPaint(rebuild) {
   const box = $("wPeers"), cnt = $("wOnline"); if ($("wOnline2")) $("wOnline2").textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : ""; if (cnt) cnt.textContent = RT.live ? `👥 ${RT.peers.size + (RT.ref ? 1 : 0)} 人在大廳` : RT.err === "denied" || RT.err === "load" ? "多人同步還沒開啟" : rtOn() ? "連線中…" : "";
   if (!box) return; const now = Date.now();
   if (rebuild || box.children.length !== RT.peers.size) {
-    box.innerHTML = [...RT.peers].map(([uid, o]) => `<div class="wp peer${o.r === "t" ? " tch" : ""}" data-peer="${esc(uid)}">${figHtml(dollParse(o.d) || { t: "c", k: "c19" })}<i>${o.r === "t" ? "🎓 " : ""}${esc(o.n)}</i><s class="wemo"></s></div>`).join("");
+    box.innerHTML = [...RT.peers].map(([uid, o]) => `<div class="wp peer${o.r === "t" ? " tch" : ""}" data-peer="${esc(uid)}">${figHtml(dollParse(o.d) || kidFrom(uid))}<i>${o.r === "t" ? "🎓 " : ""}${esc(o.n)}</i><s class="wemo"></s></div>`).join("");
   }
   for (const [uid, o] of RT.peers) {
     const el = box.querySelector(`[data-peer="${CSS.escape(uid)}"]`); if (!el || o.dx === null) continue;
@@ -1213,7 +1231,7 @@ $("meF").onsubmit = async e => {
   try {
     await setDoc(doc(fs, "students", sid), up, { merge: true });
     if (d.nick !== me.nick) { const gx = await getDoc(doc(fs, "gidOf", sid)).catch(() => null); if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: d.nick }, { merge: true }).catch(() => { }); }
-    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); myDoll = { ...myDoll, k: myAv }; ls.set("ai-doll", dollStr(myDoll)); wSig = ""; } if (up.log) me.log = up.log;
+    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); } if (up.log) me.log = up.log;
     meDraft = null; render(); $("meMsg").textContent = "✓ 已儲存";
   } catch (er) { $("meMsg").textContent = "儲存失敗，請檢查網路後再試。"; paintMe(); }
 };
@@ -1777,7 +1795,7 @@ function subscribe() {
     const d = s.data(), first = !me;
     me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), av: cleanAv(d.av), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
-    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); myDoll = { ...myDoll, k: myAv }; }
+    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); if (!ls.get("ai-doll", "")) myDoll = myParse("c|" + myAv); }
     if (typeof d.doll === "string" && myParse(d.doll) && dollStr(myParse(d.doll)) !== dollStr(myDoll)) { myDoll = myParse(d.doll); me.doll = d.doll; ls.set("ai-doll", d.doll); wSig = ""; if (page === "hall") renderHall(); }
     if (first && RT && RT.ref) rtSend(true);
     if (first) { render(); logEnter(); beat(true); } else { renderMine(); if (page === "me") render(); else { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; } }
