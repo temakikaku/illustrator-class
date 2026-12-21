@@ -1078,7 +1078,10 @@ $("dCancel").onclick = () => $("dollDlg").close();
 $("dSave").onclick = async () => {
   const s = dollStr(dDraft); myDoll = dollParse(s); ls.set("ai-doll", s);
   $("dollDlg").close(); wSig = ""; if (page === "hall") renderHall(); rtSend(true);
-  if (role === "student" && sid) { try { await setDoc(doc(fs, "students", sid), { doll: s, updatedAt: Date.now() }, { merge: true }); if (me) me.doll = s; } catch (e) { } }
+  if (role === "student" && sid) {
+    const kav = me && me.av && me.av.k === "kid"; // 頭像選了「大廳的我」：一起換
+    try { await setDoc(doc(fs, "students", sid), kav ? { doll: s, av: { k: "kid", d: s }, updatedAt: Date.now() } : { doll: s, updatedAt: Date.now() }, { merge: true }); if (me) { me.doll = s; if (kav) { me.av = { k: "kid", d: s }; $("chipAv").innerHTML = avHtml(me.av); } } } catch (e) { }
+  }
 };
 
 /* ---------- 多人同步：大家在大廳裡的位置、外觀和表情（Firebase Realtime Database） ---------- */
@@ -1181,10 +1184,11 @@ function renderAvPick() {
 /* ---------- 學生個人資料 ---------- */
 // 頭像：{ k: 角色 } 或 { k, img: 128px JPEG dataURL }；只存在學生自己的資料裡，不公開
 function cleanAv(a) {
+  if (a && a.k === "kid") { const o = dollParse(a.d); return { k: "kid", d: dollStr(o && o.t === "k" ? o : myDoll) }; }
   const k = avKey(a && a.k), img = a && typeof a.img === "string" && a.img.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.img) ? a.img : "";
   return img ? { k, img } : { k };
 }
-function avHtml(a) { a = cleanAv(a); return a.img ? `<img src="${a.img}" alt="">` : charImg(a.k); }
+function avHtml(a) { a = cleanAv(a); return a.k === "kid" ? kidSvg(dollParse(a.d), "avk", "18 8 84 84") : a.img ? `<img src="${a.img}" alt="">` : charImg(a.k); }
 let meDraft = null;
 const meBase = () => ({ name: me.name, nick: me.nick, av: cleanAv(me.av) });
 const meDirty = () => !!meDraft && JSON.stringify(meDraft) !== JSON.stringify(meBase());
@@ -1201,15 +1205,15 @@ function paintMe() {
   $("sideName").textContent = d.name || "（未填姓名）";
   $("sideMeta").textContent = [me.cls, me.seat && me.seat + " 號"].filter(Boolean).join(" · ");
   $("avRm").hidden = !d.av.img;
-  $("avGrid").innerHTML = Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avc" data-k="${k}" aria-pressed="${!d.av.img && d.av.k === k}"><span class="mav">${avHtml({ k })}</span>${v.n}</button>`).join("");
+  $("avGrid").innerHTML = `<button type="button" class="avc" data-k="kid" aria-pressed="${d.av.k === "kid"}"><span class="mav">${avHtml({ k: "kid", d: dollStr(myDoll) })}</span>大廳的我</button>` + Object.entries(AVATARS).map(([k, v]) => `<button type="button" class="avc" data-k="${k}" aria-pressed="${!d.av.img && d.av.k === k}"><span class="mav">${avHtml({ k })}</span>${v.n}</button>`).join("");
   const dirty = meDirty(); $("meSave").disabled = !dirty; $("meReset").hidden = !dirty;
 }
 ["meName", "meNick"].forEach(id => $(id).addEventListener("input", () => {
   if (!meDraft) return; meDraft.name = $("meName").value.trim().slice(0, 20); meDraft.nick = $("meNick").value.trim().slice(0, 20);
   $("meMsg").textContent = ""; $("meName").classList.remove("bad"); paintMe();
 }));
-$("avGrid").onclick = e => { const b = e.target.closest("[data-k]"); if (!b || !meDraft) return; meDraft.av = { k: b.dataset.k }; $("meMsg").textContent = ""; paintMe(); };
-$("avRm").onclick = () => { if (!meDraft) return; meDraft.av = { k: meDraft.av.k }; paintMe(); };
+$("avGrid").onclick = e => { const b = e.target.closest("[data-k]"); if (!b || !meDraft) return; meDraft.av = b.dataset.k === "kid" ? { k: "kid", d: dollStr(myDoll) } : { k: b.dataset.k }; $("meMsg").textContent = ""; paintMe(); };
+$("avRm").onclick = () => { if (!meDraft) return; meDraft.av = { k: avKey(meDraft.av.k) }; paintMe(); };
 $("avFile").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || !meDraft) return;
   try {
@@ -1217,7 +1221,7 @@ $("avFile").onchange = async e => {
     const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 128, 128);
     x.drawImage(bmp, (bmp.width - sd) / 2, (bmp.height - sd) / 2, sd, sd, 0, 0, 128, 128);
     let img = "", q = 0.85; for (let i = 0; i < 5; i++) { img = c.toDataURL("image/jpeg", q); if (img.length <= 60000) break; q -= 0.15; }
-    meDraft.av = { k: meDraft.av.k, img }; $("meMsg").textContent = ""; paintMe();
+    meDraft.av = { k: avKey(meDraft.av.k), img }; $("meMsg").textContent = ""; paintMe();
   } catch (er) { $("meMsg").textContent = "讀不到這張圖片，請換一張試試。"; }
 };
 $("meReset").onclick = () => { meDraft = null; $("meName").value = me.name; $("meNick").value = me.nick; $("meMsg").textContent = ""; renderMePage(); };
@@ -1231,7 +1235,7 @@ $("meF").onsubmit = async e => {
   try {
     await setDoc(doc(fs, "students", sid), up, { merge: true });
     if (d.nick !== me.nick) { const gx = await getDoc(doc(fs, "gidOf", sid)).catch(() => null); if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: d.nick }, { merge: true }).catch(() => { }); }
-    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); } if (up.log) me.log = up.log;
+    Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (up.av.k !== "kid" && myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); } if (up.log) me.log = up.log;
     meDraft = null; render(); $("meMsg").textContent = "✓ 已儲存";
   } catch (er) { $("meMsg").textContent = "儲存失敗，請檢查網路後再試。"; paintMe(); }
 };
@@ -1795,7 +1799,7 @@ function subscribe() {
     const d = s.data(), first = !me;
     me = { sid: str(d.sid, 20), name: str(d.name, 20), nick: str(d.nick, 20), cls: str(d.cls, 20), seat: str(d.seat, 6), av: cleanAv(d.av), createdAt: d.createdAt, updatedAt: d.updatedAt, done: { ...(d.done || {}) }, seen: { ...(d.seen || {}) }, log: Array.isArray(d.log) ? d.log.slice(-400) : [] };
     if (!sTerms(d).includes(curTerm) && termReady) setDoc(doc(fs, "students", sid), { terms: [...sTerms(d), curTerm] }, { merge: true }).catch(() => { });
-    if (first && d.av && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); if (!ls.get("ai-doll", "")) myDoll = myParse("c|" + myAv); }
+    if (first && d.av && me.av.k !== "kid" && !ls.get("ai-avatar", "")) { myAv = me.av.k; renderAvPick(); if (!ls.get("ai-doll", "")) myDoll = myParse("c|" + myAv); }
     if (typeof d.doll === "string" && myParse(d.doll) && dollStr(myParse(d.doll)) !== dollStr(myDoll)) { myDoll = myParse(d.doll); me.doll = d.doll; ls.set("ai-doll", d.doll); wSig = ""; if (page === "hall") renderHall(); }
     if (first && RT && RT.ref) rtSend(true);
     if (first) { render(); logEnter(); beat(true); } else { renderMine(); if (page === "me") render(); else { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; } }
