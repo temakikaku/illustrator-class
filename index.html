@@ -628,7 +628,14 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
           <p class="note" style="margin:6px 0 0">自動項目會用網站上的紀錄即時計算；「老師評分」項目在下方表格直接輸入分數。設定學期開始日後，出席、配對和點評只算這天之後的紀錄。「目標」留空時用括號內的預設值。<span id="gMsg" style="color:var(--acc)"></span></p>
         </div>
         <div class="art">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">全班學期成績</h2><div class="row"><input id="gq" placeholder="搜尋學號、姓名或班級" style="width:190px"><button class="btn" id="gCsv">複製成 CSV</button><button class="btn p" id="gXls">下載 Excel 檔</button></div></div>
+          <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">全班學期成績</h2><div class="row"><input id="gq" placeholder="搜尋學號、姓名或班級" style="width:190px"><button class="btn" id="gImp">從試算表貼上分數</button><button class="btn" id="gCsv">複製成 CSV</button><button class="btn p" id="gXls">下載 Excel 檔</button></div></div>
+          <div id="gImpBox" hidden style="border:1px dashed var(--line);border-radius:10px;padding:14px;margin-bottom:14px">
+            <b>從 Excel 或 Google 試算表貼上分數</b>
+            <p class="note" style="margin:4px 0 8px">在試算表選取範圍（<b>連同標題列</b>，要有「學號」欄），複製後貼到下面。每個分數欄會變成一個「老師評分」項目；同名的項目會直接更新。姓名、唸法、排名這類欄位會自動略過。</p>
+            <textarea id="gImpIn" rows="5" placeholder="學號	姓名	平時成績	期中成績	期末成績&#10;51440002	王小明	32.27	29.4	" style="width:100%;font-family:inherit"></textarea>
+            <div class="row" style="margin-top:6px"><button class="btn" id="gImpRead">讀取</button></div>
+            <div id="gImpOut"></div>
+          </div>
           <div class="scroll" id="gTbl"><table class="mx gt"><thead><tr id="gHead"></tr></thead><tbody id="gBody"></tbody></table></div>
           <p class="note" id="gStat"></p>
           <p class="note">學期總分 = 各項分數 × 比重的加權平均，再加上加減分，最高 100 分。分數輸入完按 Enter 會跳到下一位同學，離開欄位就會自動存檔。下載的檔案可以直接用 Excel 開啟，再貼到學校的成績系統。</p>
