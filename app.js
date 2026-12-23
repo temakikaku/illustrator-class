@@ -738,7 +738,7 @@ function wGeomRow(n) {
   for (let i = 0; i < n; i++) rects.push({ x: RW.M + i * (RW.BW + RW.GAP), y: RW.TOP, w: RW.BW, h: RW.BH, r: 0, c: i });
   return { row: true, cols: -1, rows: 1, w, h: RW.H, rects, aisles: [RW.FLOOR], cors: [RW.M / 2, w - RW.M / 2], floor: RW.FLOOR };
 }
-// 電腦版：古代圖書館大廳。上方是水晶球人氣榜，書櫃排成幾排，下方是大門
+// 電腦版：展示館大廳。上方是水晶球人氣榜，書櫃排成幾排，下方是大門
 function wGeomDesk(n) {
   const cols = dCols(n), rows = Math.max(1, Math.ceil(n / cols)), top = WL.TOP + (n >= 3 ? WL.BALL : 0);
   const w = WL.M * 2 + cols * WL.BW + (cols - 1) * WL.GAP, h = top + rows * (WL.BH + WL.AISLE) + WL.BOT + (n >= 3 ? 70 : 0);
@@ -786,10 +786,10 @@ function renderWalk(bs) {
       + (B ? arch(WL.M - 20, B.x - 70) + arch(B.x + B.w + 70, WG.w - WL.M + 20) : "")
       + (B ? `<div class="wglow" style="left:${WG.w / 2 - 260}px;top:-120px"></div><svg class="wchand" style="left:${WG.w / 2 - 70}px;top:-6px" viewBox="0 0 140 70" aria-hidden="true"><g fill="none" stroke="#d9a93a" stroke-width="3"><path d="M70 0 V20"/><path d="M14 30 Q70 70 126 30"/><path d="M34 26 Q70 52 106 26"/></g><g fill="#ffe7a3">${[14, 34, 52, 70, 88, 106, 126].map((x, i) => `<circle cx="${x}" cy="${[30, 26, 34, 38, 34, 26, 30][i]}" r="4"/>`).join("")}</g><g fill="#f2c14e">${[20, 44, 70, 96, 120].map(x => `<path d="M${x} 44 l-3 8 h6Z"/>`).join("")}</g></svg>` : "")
       + (B ? `<div class="wball" style="left:${B.x}px;top:${B.y}px;width:${B.w}px;height:${B.h}px"><b>✨ 本週人氣 TOP 3</b><div>${top3.map((b, i) => `<span><img src="${esc(b.works[0].thumb)}" alt=""><small>${["🥇", "🥈", "🥉"][i]} ${esc(b.name)}</small></span>`).join("") || `<em>還沒有人點評，快去當第一個！</em>`}</div></div>` : "")
-      + (WG.deco || []).map(D => D.t === "counter" ? `<div class="wcounter" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"><i></i><i></i><i></i><span>服務台</span></div>` : `<div class="wsofa" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"></div>`).join("")
+      + (WG.deco || []).map(D => D.t === "counter" ? `<div class="wcounter" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"><i></i><i></i><i></i><span>服務台</span></div>` : `<div class="wsofa" style="left:${D.x}px;top:${D.y}px;width:${D.w}px;height:${D.h}px"><svg viewBox="0 0 112 92" aria-hidden="true"><ellipse cx="56" cy="86" rx="52" ry="5" fill="#3a1f0a44"/><rect x="14" y="18" width="84" height="44" rx="14" fill="#2c5c45" stroke="#173024" stroke-width="2"/><g fill="#173024"><circle cx="30" cy="32" r="1.6"/><circle cx="46" cy="32" r="1.6"/><circle cx="66" cy="32" r="1.6"/><circle cx="82" cy="32" r="1.6"/><circle cx="38" cy="44" r="1.6"/><circle cx="56" cy="44" r="1.6"/><circle cx="74" cy="44" r="1.6"/></g><rect x="22" y="52" width="68" height="20" rx="7" fill="#3f7a5c" stroke="#173024" stroke-width="2"/><path d="M56 53 V71" stroke="#173024" stroke-width="1.5"/><rect x="4" y="40" width="22" height="38" rx="10" fill="#1f4634" stroke="#173024" stroke-width="2"/><rect x="86" y="40" width="22" height="38" rx="10" fill="#1f4634" stroke="#173024" stroke-width="2"/><rect x="28" y="36" width="20" height="17" rx="6" fill="#e9c46a" stroke="#8a6a2a" stroke-width="1.5" transform="rotate(-10 38 44)"/><rect x="64" y="36" width="20" height="17" rx="6" fill="#c0392b" stroke="#7a1f16" stroke-width="1.5" transform="rotate(10 74 44)"/><rect x="10" y="78" width="6" height="8" rx="1" fill="#5a3a22"/><rect x="96" y="78" width="6" height="8" rx="1" fill="#5a3a22"/><rect x="18" y="72" width="76" height="6" rx="2" fill="#1f4634" stroke="#173024" stroke-width="1.5"/></svg><span>休息沙發</span></div>`).join("")
       + [0.2, 0.5, 0.8].flatMap(fx => [0.35, 0.75].map(fy => `<span class="wlamp" style="left:${WG.w * fx - 110}px;top:${WG.h * fy - 110}px"></span>`)).join("")
       + bs.map((b, i) => { const R = WG.rects[i], c = b.works[0]; return `<button class="wb${myG && b.g === myG ? " mine" : ""}" data-wb="${i}" style="left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;z-index:${Math.round(R.y + R.h)}" aria-label="${esc(b.code)} ${esc(b.name)}${got.has(b.g) ? "（已點評）" : ""}"><span class="wc">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出"}</span><span class="wl"><b>${esc(b.code)}</b> ${esc(b.name)}${visited.has(b.g) ? " ✓" : ""}${cnt(b) ? ` <small>💬${cnt(b)}</small>` : ""}</span>${got.has(b.g) ? `<span class="wseal" aria-hidden="true">印</span>` : ""}</button>`; }).join("")
-      + `<div class="wdoor" style="left:${WG.w / 2 - 60}px;top:${WG.h - 22}px">圖書館大門</div>`
+      + `<div class="wdoor" style="left:${WG.w / 2 - 60}px;top:${WG.h - 22}px">展示館大門</div>`
       + `<div id="wPeers"></div>`
       + `<div class="wp me" id="wMe">${figHtml(myDoll)}<i>${authUser ? esc(myName()) + "（你）" : "你"}</i><s class="wemo"></s></div>`
       + (npc ? [0, 1, 2].map(k => { const ks = Object.keys(AVATARS).filter(x => x !== myAv), kk = ks[(hallI * 7 + k * 5 + 2) % ks.length]; return `<div class="wp npc" data-npc="${k}">${AVSVG(kk)}</div>`; }).join("") : "");
@@ -1289,7 +1289,7 @@ $("wDoll").onclick = openDoll; $("wPass").onclick = openPass;
 $("wEmo").onclick = e => { const b = e.target.closest("[data-emo]"); if (b) rtEmote(b.dataset.emo); };
 renderAvPick();
 function setWalkMode(on) { wMode = on; ls.set("ai-walk", on); wSig = ""; renderHall(); }
-/* 全螢幕大廳：點「進入圖書館大廳」後整個畫面變成大廳，右邊是作品與點評，下方是工具列 */
+/* 全螢幕大廳：點「進入展示館大廳」後整個畫面變成大廳，右邊是作品與點評，下方是工具列 */
 var fsOn = false, fsNative = false;
 const boothHome = document.createComment("booth");
 function enterFs() {
