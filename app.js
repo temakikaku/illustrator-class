@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc as fdoc, getDoc, getDocs, setDoc, deleteDoc, addDoc, collection as fcol, onSnapshot, query, where, writeBatch, waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHER_EMAILS, STUDENT_DOMAIN } from "./firebase-config.js";
-import { MAP, SLOTS, SLOT_ORDER, ROOFS, ROOF_NAMES, MARKS, cityIcon, mapSvg, roadD, roadRoute } from "./country.js";
+import { MAP, SLOTS, SLOT_ORDER, MARKS, cityIcon, mapSvg, roadPoints, standAt } from "./country.js";
 
 /* ---------- 目前在哪一座城市（課程） ----------
    網址 ?c=城市代號。沒有寫就是原本的 Illustrator 課（main），資料留在原本的位置；
@@ -348,7 +348,7 @@ $("termSet").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== 
 function render() {
   const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
   const cp = page === "map", lp = page === "login", gate = !cp && !lp && ((role === "student" && !joined.has(cid) && !hp) || (coursesReady && city().missing));
-  $("country").hidden = !cp; $("gate").hidden = !gate; $("bmain").classList.toggle("wide", cp); $("statusRow").hidden = cp;
+  $("country").hidden = !cp; $("gate").hidden = !gate; $("bmain").classList.toggle("wide", cp); document.body.classList.toggle("sky", cp); $("statusRow").hidden = cp;
   $("tabW").setAttribute("aria-pressed", cp); $("tabL").hidden = !!role || !(cp || lp); $("tabL").setAttribute("aria-pressed", lp);
   renderBrand(cp || lp); if (!cp) cShown = false;
   $("tabC").textContent = tv ? "教師控制台" : role ? "課堂" : "登入／課堂";
@@ -2008,8 +2008,8 @@ $("lCopyT").onclick = () => { lEd = null; qEd = null; bk = { kind: "copy" }; ren
 $("qBulk").onclick = () => { if (!qLesson) return; lEd = null; qEd = null; bk = { kind: "q", text: "" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
 
 /* ---------- 國家地圖：一座城市就是一門課程 ---------- */
-const MAIN_CITY = { id: MAIN, name: "Illustrator", city: "向量城", teacher: "", desc: "用鋼筆、形狀和色彩，畫出自己的向量插畫。", mark: "pen", roof: "teal", st: "open", slot: SLOT_ORDER[0] };
-const normCity = (id, x) => { const b = id === MAIN ? MAIN_CITY : { name: "未命名課程", city: "新城市", mark: "book", roof: "coral", slot: -1 }; x = x || {}; return { id, name: str(x.name, 20) || b.name, city: str(x.city, 8) || b.city, teacher: str(x.teacher, 20), desc: str(x.desc ?? b.desc, 200), mark: MARKS[x.mark] ? x.mark : b.mark, roof: ROOFS[x.roof] ? x.roof : b.roof, st: ["open", "soon", "hid"].includes(x.st) ? x.st : "open", slot: Number.isInteger(x.slot) && SLOTS[x.slot] ? x.slot : b.slot }; };
+const MAIN_CITY = { id: MAIN, name: "Illustrator", city: "向量城", teacher: "", desc: "用鋼筆、形狀和色彩，畫出自己的向量插畫。", mark: "pen", st: "open", slot: SLOT_ORDER[0] };
+const normCity = (id, x) => { const b = id === MAIN ? MAIN_CITY : { name: "未命名課程", city: "新城市", mark: "book", slot: -1 }; x = x || {}; return { id, name: str(x.name, 20) || b.name, city: str(x.city, 8) || b.city, teacher: str(x.teacher, 20), desc: str(x.desc ?? b.desc, 200), mark: MARKS[x.mark] ? x.mark : b.mark, st: ["open", "soon", "hid"].includes(x.st) ? x.st : "open", slot: Number.isInteger(x.slot) && SLOTS[x.slot] ? x.slot : b.slot }; };
 const cityHint = ls.get("ai-city-c", null); // 上一頁點的城市：資料還沒讀到時先用這個名字
 let cSel = null, cAt = null, cBusy = false, cSig = "", cWalk = 0, cyId = null, cySlot = 0, coursesReady = false, cShown = false;
 const city = (id = cid) => courses.find(c => c.id === id) || (id === MAIN ? normCity(MAIN) : cityHint && cityHint.id === id && !coursesReady ? { ...normCity(id, cityHint), missing: true } : { ...normCity(id), name: "課程", city: "城市", missing: true });
@@ -2017,7 +2017,7 @@ const canSee = c => role === "teacher" || c.st !== "hid" || joined.has(c.id);
 const cityUrl = (c, hash) => location.pathname + (c === MAIN ? "" : "?c=" + c) + "#" + hash;
 function renderBrand(nation) {
   const c = city(), t = nation ? country.name : `${c.name} 課堂互動平台`;
-  $("bLogo").textContent = nation ? "國" : c.id === MAIN && c.name === "Illustrator" ? "Ai" : [...c.name][0]; $("bName0").textContent = t; $("fName").textContent = t;
+  $("bLogo").textContent = nation ? "🎨" : c.id === MAIN && c.name === "Illustrator" ? "Ai" : [...c.name][0]; $("bName0").textContent = t; $("fName").textContent = t;
   $("wfsName").textContent = `🖼 ${c.name} 展示館`; document.title = nation ? `${country.name}｜課堂互動平台` : `${c.name}｜${c.city}`;
 }
 function startCountry() {
@@ -2032,15 +2032,15 @@ function startCountry() {
 }
 /* 老師第一次登入新版時，自動建好目前的課程城市。只做一次，之後都由老師在地圖上管理 */
 const FIRST_CITIES = {
-  office: { name: "Office", city: "文書城", desc: "學會文書、試算表和簡報，把資料整理得清楚又好看。", mark: "doc", roof: "coral", st: "open", slot: 7 },
-  video: { name: "影片製作", city: "影片城", desc: "下學期開課。", mark: "film", roof: "gold", st: "soon", slot: 5 },
-  history: { name: "歷史", city: "歷史城", desc: "", mark: "gate", roof: "leaf", st: "soon", slot: 10 },
-  taigi: { name: "台語", city: "台語城", desc: "", mark: "talk", roof: "gold", st: "soon", slot: 2 }
+  office: { name: "Office", city: "文書城", desc: "學會文書、試算表和簡報，把資料整理得清楚又好看。", mark: "doc", st: "open", slot: 2 },
+  video: { name: "影片製作", city: "影片城", desc: "下學期開課。", mark: "film", st: "soon", slot: 0 },
+  history: { name: "歷史", city: "歷史城", desc: "", mark: "gate", st: "soon", slot: 3 },
+  taigi: { name: "台語", city: "台語城", desc: "", mark: "talk", st: "soon", slot: 4 }
 };
 /* 老師一鍵切換：開放 ↔ 籌備中 */
 async function toggleCity(id, msg) {
-  const c = city(id); if (c.missing) return; const { name, city: cn, teacher, desc, mark, roof, slot } = c;
-  try { await setDoc(fdoc(fs, "courses", id), { name, city: cn, teacher, desc, mark, roof, slot, st: c.st === "open" ? "soon" : "open", at: Date.now() }); }
+  const c = city(id); if (c.missing) return; const { name, city: cn, teacher, desc, mark, slot } = c;
+  try { await setDoc(fdoc(fs, "courses", id), { name, city: cn, teacher, desc, mark, slot, st: c.st === "open" ? "soon" : "open", at: Date.now() }); }
   catch (e) { if (msg && msg.isConnected) msg.textContent = "沒有切換成功：請確認你是老師帳號，並檢查網路。"; }
 }
 let seeding = false;
@@ -2097,7 +2097,7 @@ async function enterCity(id, msg) {
       if (id === cid) { subscribe(); render(); }
     }
     if (page === "map" && $("cSvg") && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
-      const s = SLOTS[c.slot], el = $("cSvg"); el.style.transformOrigin = `${s.x / MAP.w * 100}% ${(s.y - 40) / MAP.h * 100}%`; el.classList.add("zoom"); await new Promise(r => setTimeout(r, 420));
+      const s = SLOTS[c.slot], el = $("cSvg"); el.style.transformOrigin = `${s.x / MAP.w * 100}% ${(s.y - 40 * s.k) / MAP.h * 100}%`; el.classList.add("zoom"); await new Promise(r => setTimeout(r, 420));
     }
     await goCity(c);
   } catch (e) { say("沒有成功加入，請檢查網路後再試一次。"); }
@@ -2107,9 +2107,9 @@ const cityTag = c => c.st === "soon" ? ["籌備中", "#ffd9b8"] : c.st === "hid"
 function cardHtml(c, inGate) {
   const mine = joined.has(c.id), tag = cityTag(c), stu = role === "student", can = role === "teacher" || !role || role === "pending" || mine || c.st === "open";
   const label = stu && !mine ? "進入城市，加入課程" : !role || role === "pending" ? "登入並進入城市" : "進入城市";
-  return `<div class="ccic">${cityIcon(c.mark, c.roof)}</div><div class="cctx"><h2>${esc(c.city)}${tag ? `<span class="ctag" style="background:${tag[1]}">${tag[0]}</span>` : ""}</h2><div class="ccn">${esc(c.name)}${c.teacher ? `　<span>${esc(c.teacher)} 老師</span>` : ""}</div>${c.desc ? `<p>${esc(c.desc)}</p>` : ""}</div>
-    <div class="ccb">${can ? `<button type="button" class="btn p big" data-enter="${c.id}">${label}</button>` : `<p class="note" style="margin:0">${c.st === "soon" ? "這座城市還在籌備，開放後就能加入。" : "這座城市已經關閉，不再開放加入。"}</p>`}
-      ${c.st === "open" || mine || role === "teacher" ? `<button type="button" class="btn" data-visit="${c.id}">參觀展覽館</button>` : ""}${!inGate && role === "teacher" && canManage() ? `<button type="button" class="btn" data-cedit="${c.id}">編輯城市</button>` : ""}${!inGate && role === "teacher" && canManage() ? `<button type="button" class="btn" data-copen="${c.id}">${c.st === "open" ? "改回籌備中" : "開放城市，讓學生加入"}</button>${c.st === "open" ? "" : `<p class="note" style="margin:0">${c.st === "soon" ? "籌備中：學生看得到，但不能加入。你可以先進城準備活動、課次和題目。" : "已關閉：還沒加入的學生看不到這座城市。"}</p>`}` : ""}${inGate ? `<button type="button" class="btn" data-tomap="1">回國家地圖</button>` : ""}</div><p class="note cmsg" role="status"></p>`;
+  return `<div class="ccic">${cityIcon(c.mark)}</div><div class="cctx"><h2>${esc(c.city)}${tag ? `<span class="ctag" style="background:${tag[1]}">${tag[0]}</span>` : ""}</h2><div class="ccn">${esc(c.name)}${c.teacher ? `　<span>${esc(c.teacher)} 老師</span>` : ""}</div>${c.desc ? `<p>${esc(c.desc)}</p>` : ""}</div>
+    <div class="ccb">${can ? `<button type="button" class="btn p big" data-enter="${c.id}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v17L20.500 12z" fill="currentColor"/></svg>${label}</button>` : `<p class="note" style="margin:0">${c.st === "soon" ? "這座城市還在籌備，開放後就能加入。" : "這座城市已經關閉，不再開放加入。"}</p>`}
+      ${c.st === "open" || mine || role === "teacher" ? `<button type="button" class="btn" data-visit="${c.id}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 4h4l1 5h3l1-5h4L22 15.500a4.500 4.500 0 1 1-8.700 1.500h-2.600A4.500 4.500 0 1 1 2 15.500z" fill="currentColor"/></svg>參觀展覽館</button>` : ""}${!inGate && role === "teacher" && canManage() ? `<button type="button" class="btn" data-cedit="${c.id}">編輯城市</button>` : ""}${!inGate && role === "teacher" && canManage() ? `<button type="button" class="btn" data-copen="${c.id}">${c.st === "open" ? "改回籌備中" : "開放城市，讓學生加入"}</button>${c.st === "open" ? "" : `<p class="note" style="margin:0">${c.st === "soon" ? "籌備中：學生看得到，但不能加入。你可以先進城準備活動、課次和題目。" : "已關閉：還沒加入的學生看不到這座城市。"}</p>`}` : ""}${inGate ? `<button type="button" class="btn" data-tomap="1">回國家地圖</button>` : ""}</div><p class="note cmsg" role="status"></p>`;
 }
 function renderCountry() {
   const tv = role === "teacher", edit = tv && canManage(), vis = courses.filter(canSee);
@@ -2127,20 +2127,19 @@ function renderCountry() {
   if (!cShown) { cShown = true; const b = $("cScroll"); b.scrollLeft = SLOTS[cAt].x / MAP.w * b.scrollWidth - b.clientWidth / 2; } // 手機：一打開地圖就看到自己的位置
   const sel = cSel && vis.find(c => c.id === cSel); $("cMap").querySelectorAll("[data-city]").forEach(e => e.classList.toggle("on", !!sel && e.dataset.city === cSel));
   $("cCard").hidden = !sel; const h = sel ? `<button type="button" class="ccx" data-cclose="1" aria-label="關閉">✕</button>` + cardHtml(sel) : ""; if ($("cCard")._h !== h) { $("cCard").innerHTML = h; $("cCard")._h = h; }
-  $("cList").innerHTML = vis.map(c => { const t = cityTag(c); return `<button type="button" class="citem" data-pick="${c.id}" aria-pressed="${c.id === cSel}">${cityIcon(c.mark, c.roof)}<span><b>${esc(c.city)}</b><small>${esc(c.name)}</small></span>${t ? `<span class="ctag" style="background:${t[1]}">${t[0]}</span>` : ""}</button>`; }).join("");
+  $("cList").innerHTML = vis.map(c => { const t = cityTag(c); return `<button type="button" class="citem" data-pick="${c.id}" aria-pressed="${c.id === cSel}">${cityIcon(c.mark)}<span><b>${esc(c.city)}</b><small>${esc(c.name)}</small></span>${t ? `<span class="ctag" style="background:${t[1]}">${t[0]}</span>` : `<span class="cgo" aria-hidden="true">›</span>`}</button>`; }).join("");
   $("cName").hidden = !edit || !$("cNameF").hidden; if (!edit) $("cNameF").hidden = true;
 }
 /* 我的角色沿著道路走到城市 */
-const meAt = i => [SLOTS[i].x - 62, SLOTS[i].y + 30, 1];
+const meAt = i => [...standAt(i), 1];
 function placeMe(x, y, dir) { const m = $("cMe"); if (m) m.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${dir} 1)`); }
 function walkTo(slot) {
-  const from = cAt; if (from === slot) return; cAt = slot; cancelAnimationFrame(cWalk); const m = $("cMe"); if (!m) return;
+  const from = cAt; if (from === slot || !SLOTS[from]) return; cAt = slot; cancelAnimationFrame(cWalk); const m = $("cMe"); if (!m) return;
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) { placeMe(...meAt(slot)); return; }
   // 路線：城市旁 → 沿著道路 → 目的地旁
-  const pts = [meAt(from)], p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  for (const { i, rev } of roadRoute(from, slot)) { p.setAttribute("d", roadD(i)); const L = p.getTotalLength(), n = 14; for (let k = 0; k <= n; k++) { const q = p.getPointAtLength(L * (rev ? n - k : k) / n); pts.push([q.x, q.y + 12]); } }
+  const pts = [meAt(from), ...roadPoints(from, slot)];
   pts.push(meAt(slot)); const seg = [0]; for (let k = 1; k < pts.length; k++) seg[k] = seg[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-  const len = seg[seg.length - 1], dur = Math.min(2200, len * 3.2), t0 = performance.now(); let dir = 1; m.classList.add("go");
+  const len = seg[seg.length - 1], dur = Math.min(2400, len * 3.4), t0 = performance.now(); let dir = 1; m.classList.add("go");
   const step = now => {
     const t = Math.min(1, (now - t0) / dur), d = len * t; let k = 1; while (k < pts.length - 1 && seg[k] < d) k++;
     const a = pts[k - 1], b = pts[k], u = (d - seg[k - 1]) / ((seg[k] - seg[k - 1]) || 1); if (Math.abs(b[0] - a[0]) > 1) dir = b[0] < a[0] ? -1 : 1;
@@ -2172,19 +2171,18 @@ $("cName").onclick = () => { $("cNameF").hidden = false; $("cName").hidden = tru
 $("cNameF").onsubmit = e => { e.preventDefault(); const n = $("cNameIn").value.trim().slice(0, 16); if (!n) return; setDoc(fdoc(fs, "live", "country"), { name: n }, { merge: true }).then(() => { $("cNameF").hidden = true; renderCountry(); }).catch(() => { $("cWarn").hidden = false; $("cWarn").textContent = "國名沒有儲存，請檢查網路。"; }); };
 /* 老師：建立、編輯城市 */
 $("cyMark").innerHTML = Object.entries(MARKS).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
-$("cyRoof").innerHTML = Object.entries(ROOF_NAMES).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
-const cyPrev = () => { $("cyPrev").innerHTML = cityIcon($("cyMark").value, $("cyRoof").value); };
-$("cyMark").onchange = $("cyRoof").onchange = cyPrev;
+const cyPrev = () => { $("cyPrev").innerHTML = cityIcon($("cyMark").value); };
+$("cyMark").onchange = cyPrev;
 function openCity(id, slot) {
-  const c = id ? city(id) : { name: "", city: "", teacher: "", desc: "", mark: Object.keys(MARKS)[courses.length % Object.keys(MARKS).length], roof: Object.keys(ROOFS)[courses.length % 6], st: "open" }; cyId = id; cySlot = id ? c.slot : slot;
+  const c = id ? city(id) : { name: "", city: "", teacher: "", desc: "", mark: Object.keys(MARKS)[courses.length % Object.keys(MARKS).length], st: "open" }; cyId = id; cySlot = id ? c.slot : slot;
   $("cyT").textContent = id ? "編輯城市" : "建立新城市"; $("cyOk").textContent = id ? "儲存" : "建立城市"; $("cyErr").textContent = "";
-  $("cyName").value = c.name; $("cyCity").value = c.city; $("cyTea").value = c.teacher; $("cyDesc").value = c.desc; $("cyMark").value = c.mark; $("cyRoof").value = c.roof; $("cySt").value = c.st; cyPrev(); $("cityDlg").showModal();
+  $("cyName").value = c.name; $("cyCity").value = c.city; $("cyTea").value = c.teacher; $("cyDesc").value = c.desc; $("cyMark").value = c.mark; $("cySt").value = c.st; cyPrev(); $("cityDlg").showModal();
 }
 $("cyCancel").onclick = () => $("cityDlg").close();
 $("cityF").onsubmit = async e => {
   e.preventDefault(); const name = $("cyName").value.trim().slice(0, 20), cn = $("cyCity").value.trim().slice(0, 8); if (!name || !cn) { $("cyErr").textContent = "請填寫課程名稱和城市名稱。"; return; }
   const id = cyId || "c" + Math.random().toString(36).slice(2, 7).padEnd(5, "0"), b = writeBatch(fs); $("cyOk").disabled = true;
-  b.set(fdoc(fs, "courses", id), { name, city: cn, teacher: $("cyTea").value.trim().slice(0, 20), desc: $("cyDesc").value.trim().slice(0, 200), mark: $("cyMark").value, roof: $("cyRoof").value, st: $("cySt").value, slot: cySlot, at: Date.now() });
+  b.set(fdoc(fs, "courses", id), { name, city: cn, teacher: $("cyTea").value.trim().slice(0, 20), desc: $("cyDesc").value.trim().slice(0, 200), mark: $("cyMark").value, st: $("cySt").value, slot: cySlot, at: Date.now() });
   if (!cyId) b.set(fdoc(fs, "courses", id, "live", "term"), { cur: curTerm, list: [curTerm] });
   try { await b.commit(); $("cityDlg").close(); pickCity(id); } catch (err) { $("cyErr").textContent = "沒有儲存成功：請確認你是老師帳號，並檢查網路。"; }
   $("cyOk").disabled = false;

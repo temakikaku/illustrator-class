@@ -473,33 +473,28 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 /* ===== 國家地圖 ===== */
 .wrap.wide{max-width:1500px;padding-top:clamp(16px,2vw,28px)}
 .cgrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
-.cscroll{border-radius:16px;overflow:auto hidden;background:#7fd3d6;box-shadow:0 8px 24px #0000001f}
+.cscroll{border-radius:24px;overflow:auto hidden;background:#3ec8ee;border:3px solid #fff;box-shadow:0 8px 26px #1b5c8a33}
 #cMap{overflow:hidden}
 .cmap{display:block;width:100%;height:auto;user-select:none;transition:transform .42s ease-in,opacity .42s ease-in}
 .cmap.zoom{transform:scale(4);opacity:0}
 .cmap text{font-family:"Noto Sans TC",system-ui,sans-serif}
 .ccity,.clot{cursor:pointer;outline:none}
 .ctown{transition:transform .18s ease-out}
-.ccity:hover .ctown,.ccity:focus-visible .ctown,.ccity.on .ctown{transform:scale(1.08)}
+.ccity:hover .ctown,.ccity:focus-visible .ctown,.ccity.on .ctown{transform:scale(1.04)}
 .ccity:focus-visible .cplate,.ccity.on .cplate{stroke:#f7d774;stroke-width:5}
-.ccity.dim .ctown{filter:grayscale(.7) brightness(1.12) contrast(.75)}
+.ccity.dim .ctown{filter:saturate(.6) brightness(1.08) contrast(.86)}
 .clot:hover rect,.clot:focus-visible rect{fill:#f7d774}
 .cme{pointer-events:none}
 .cdoll{position:relative;width:76px;height:92px;display:grid;place-items:end center}
 .cdoll svg.kid{width:72px;height:90px}
 .cme.go .cfig{animation:cbob .32s infinite alternate ease-in-out}
 @keyframes cbob{to{transform:translateY(-6px)}}
-.ccl{animation:cdrift 26s infinite alternate ease-in-out}.ccl.b{animation-duration:34s;animation-direction:alternate-reverse}
-@keyframes cdrift{to{transform:translateX(70px)}}
-.cboat{animation:cboat 5s infinite alternate ease-in-out}
-@keyframes cboat{to{transform:translate(10px,6px)}}
-@media (prefers-reduced-motion:reduce){.ccl,.cboat,.cme.go .cfig{animation:none}.ctown,.cmap{transition:none}}
+@media (prefers-reduced-motion:reduce){.cme.go .cfig{animation:none}.ctown,.cmap{transition:none}}
 .cside{display:grid;gap:18px}
-.ccard,.clist{background:var(--board);border-radius:16px;padding:20px;box-shadow:0 8px 24px #0000001a;position:relative}
+.ccard,.clist{background:var(--board);border-radius:22px;padding:20px;box-shadow:0 8px 26px #1b5c8a26;position:relative}
 .clist{display:grid;gap:12px}
-.ccic svg,.cyprev svg{display:block;width:100%;height:auto}
-.ccard .ccic{background:#c3df9a;border-radius:12px;padding:6px 40px;margin-bottom:14px}
-#gate .ccic{background:#c3df9a;border-radius:12px;padding:10px 60px;margin-bottom:16px}
+.cyi{display:block;width:100%;height:100%;object-fit:contain}
+.ccic{height:205px;border-radius:16px;padding:12px 20px 8px;margin-bottom:14px;border:2px solid #9ed0e6;background:radial-gradient(120% 90% at 50% 118%,#8cc84e 0 60%,#a9d95f 61% 66%,#0000 66.5%),radial-gradient(34px 12px at 16% 26%,#fff 98%,#fff0),radial-gradient(44px 14px at 86% 18%,#fff 98%,#fff0),linear-gradient(#5cc6f2,#d5f2fc)}
 .cctx h2{font-size:24px;line-height:1.25;margin:0 0 2px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ccn{font-weight:700}.ccn span{font-weight:400;color:var(--mut)}
 .cctx p{margin:8px 0 0;overflow-wrap:anywhere}
@@ -510,15 +505,21 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 .citems{display:grid;gap:8px}
 .citem{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:6px 12px 6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .citem[aria-pressed=true]{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
-.citem svg{width:60px;flex:none}.citem>span:nth-of-type(1){flex:1;display:grid;line-height:1.35}.citem small{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
-.citydlg{width:min(520px,94vw)}.cyprev{width:120px}.cytwo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cgo{font-size:26px;line-height:1;color:var(--mut)}.citem .cyi{width:76px;height:56px;flex:none}.citem>span:nth-of-type(1){flex:1;display:grid;line-height:1.35}.citem small{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.citydlg{width:min(520px,94vw)}.cyprev{width:130px;height:96px}.cytwo{display:grid;gap:12px}
 @media(max-width:999px){
   .cgrid{grid-template-columns:minmax(0,1fr)}
   #cMap{width:max(100%,860px)}
   .ccard{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;display:grid;grid-template-columns:92px 1fr;gap:0 14px;box-shadow:0 10px 40px #0006;max-height:70vh;overflow:auto}
-  .ccard .ccic{padding:4px;margin:0;align-self:start}.ccard .ccb,.ccard .cmsg{grid-column:1/-1}.ccard .cctx{padding-right:44px}
+  .ccard .ccic{padding:4px;margin:0;align-self:start;height:86px;border-radius:12px}.ccard .ccb,.ccard .cmsg{grid-column:1/-1}.ccard .cctx{padding-right:44px}
 }
-@media(max-width:520px){.cytwo{grid-template-columns:1fr}.top .tabs button{padding:0 12px}}
+@media(max-width:520px){.top .tabs button{padding:0 12px}}
+.ic{width:20px;height:20px;margin-right:8px;flex:none}.ccb .btn{display:inline-flex;align-items:center;justify-content:center;border-radius:14px}
+/* 地圖頁：天空背景、皇冠標題 */
+body.sky{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 420'%3E%3Cg fill='%23fff'%3E%3Cg opacity='.95'%3E%3Cellipse cx='1130' cy='150' rx='130' ry='34'/%3E%3Ccircle cx='1090' cy='125' r='38'/%3E%3Ccircle cx='1150' cy='108' r='50'/%3E%3Cellipse cx='1530' cy='150' rx='130' ry='44'/%3E%3Ccircle cx='1560' cy='100' r='62'/%3E%3Ccircle cx='1490' cy='122' r='38'/%3E%3C/g%3E%3Cg opacity='.75'%3E%3Cellipse cx='860' cy='112' rx='52' ry='15'/%3E%3Ccircle cx='862' cy='98' r='19'/%3E%3Cellipse cx='30' cy='190' rx='90' ry='36'/%3E%3Ccircle cx='50' cy='160' r='40'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") top 60px center/max(1600px,100%) auto no-repeat,linear-gradient(#bfeafb,#eaf8fe 420px,#f8fcff 760px) no-repeat,#f8fcff}
+body.sky #title{display:flex;align-items:center;gap:14px;font-size:clamp(32px,4.200vw,54px);font-weight:900;letter-spacing:.04em;color:#1d3557;-webkit-text-stroke:10px #fff;paint-order:stroke fill;filter:drop-shadow(0 3px 3px #1b5c8a33)}
+body.sky #title::before{content:"";flex:none;width:1.150em;height:1em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 54'%3E%3Cpath d='M8 44 L4 16 L19 27 L32 6 L45 27 L60 16 L56 44Z' fill='%23ffc93c' stroke='%23b8741a' stroke-width='3.500' stroke-linejoin='round'/%3E%3Cpath d='M9 40 H55 V50 H9Z' fill='%23f5a623' stroke='%23b8741a' stroke-width='3.500' stroke-linejoin='round'/%3E%3Cg fill='%23ffe58a' stroke='%23b8741a' stroke-width='2.500'%3E%3Ccircle cx='4.500' cy='14' r='3.500'/%3E%3Ccircle cx='32' cy='5.500' r='4'/%3E%3Ccircle cx='59.500' cy='14' r='3.500'/%3E%3C/g%3E%3Ccircle cx='32' cy='34' r='4.500' fill='%23f0705f'/%3E%3C/svg%3E") center/contain no-repeat;rotate:-6deg}
+body.sky #subt{color:#1d3557;font-weight:700;margin-bottom:16px}
 </style>
 
 </head>
@@ -526,7 +527,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
 <header class="top">
   <div class="brand"><span class="logo" id="bLogo">Ai</span><span id="bName0">Illustrator 課堂互動平台</span></div>
   <nav class="tabs">
-    <button id="tabW" aria-pressed="false">🗺 國家地圖</button>
+    <button id="tabW" aria-pressed="false">🗺 探索地圖</button>
     <button id="tabH" aria-pressed="true">作品展覽館</button>
     <button id="tabC" aria-pressed="false">課堂</button>
     <button id="tabP" aria-pressed="false" hidden>作業規劃</button>
@@ -558,7 +559,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
       <div class="cscroll" id="cScroll"><div id="cMap"></div></div>
       <aside class="cside">
         <div class="ccard" id="cCard" hidden aria-live="polite"></div>
-        <div class="clist"><div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">城市一覽</h2><button class="btn" id="cName" type="button" hidden>修改國名</button></div>
+        <div class="clist"><div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">🏆 城市一覽</h2><button class="btn" id="cName" type="button" hidden>修改國名</button></div>
           <form id="cNameF" class="row" hidden><input id="cNameIn" maxlength="16" aria-label="國家名稱" style="flex:1"><button class="btn p" type="submit">儲存</button></form>
           <div id="cList" class="citems"></div></div>
       </aside>
@@ -878,7 +879,7 @@ h3.sec span{font-size:13px;color:var(--mut);font-weight:400}
     <label>城市名稱<input id="cyCity" required maxlength="8" placeholder="例如：光影城"></label>
     <label>授課老師（選填）<input id="cyTea" maxlength="20"></label>
     <label>課程介紹<textarea id="cyDesc" maxlength="200" placeholder="這門課會學到什麼？"></textarea></label>
-    <div class="cytwo"><label>地標<select id="cyMark"></select></label><label>屋頂顏色<select id="cyRoof"></select></label></div>
+    <div class="cytwo"><label>地標<select id="cyMark"></select></label></div>
     <label>開放狀態<select id="cySt"><option value="open">開放：學生可以進城加入課程</option><option value="soon">籌備中：看得到，還不能加入</option><option value="hid">關閉：不顯示給還沒加入的學生</option></select></label>
     <div class="err" id="cyErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="cyCancel">取消</button><button class="btn p" type="submit" id="cyOk">建立城市</button></div>
