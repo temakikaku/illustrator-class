@@ -20,7 +20,8 @@ export const SLOT_ORDER = [1, 2, 0, 3, 4, 8, 7, 5, 6, 9]; // 建城的先後順�
 export const MARKS = { pen: "城堡（設計、插畫）", doc: "辦公大樓（Office、文書）", film: "片場（影片、動畫）", gate: "古城門（歷史、社會）", talk: "紅磚厝（台語、語言）", cam: "相機館（攝影、影像）", code: "機器人塔（程式、科技）", book: "圖書館（語文、閱讀）", music: "音樂廳（音樂、表演）", star: "天文台（自然、數學）", shop: "市集（商業、生活）" };
 /* 每張地標圖的大小，以及城市地面中心在圖上的位置（地圖座標） */
 const SPR = { film: [280, 205, 143, 142], pen: [272, 215, 134, 166], doc: [264, 185, 131, 145] }, SPR0 = [276, 210, 138, 176];
-const src = m => `img/map/${MARKS[m] ? m : "pen"}.webp`;
+const BASE = new URL(".", import.meta.url).pathname;
+const src = m => `${BASE}img/map/${MARKS[m] ? m : "pen"}.webp`;
 export const cityIcon = mark => `<img class="cyi" src="${src(mark)}" alt="" draggable="false" loading="lazy">`;
 /* 走路路線：a 城到 b 城要經過的點 */
 export function roadPoints(a, b) {
@@ -41,7 +42,7 @@ export function mapSvg({ cities, lots = [], me = "", esc }) {
       ${c.tag ? `<g transform="translate(${w / 2 - 8} -5)"><rect x="-31" y="-13" width="62" height="25" rx="12.5" fill="${c.tag[1]}" stroke="#fffdf5" stroke-width="2.5"/><text x="0" y="5" text-anchor="middle" font-size="14.5" font-weight="700" fill="${O}">${esc(c.tag[0])}</text></g>` : ""}</g>`;
   };
   return `<svg class="cmap" id="cSvg" viewBox="0 0 ${W} ${H}" role="group" aria-label="課程國家地圖">
-    <image href="img/map/island.webp" width="${W}" height="${H}"/>
+    <image href="${BASE}img/map/island.webp" width="${W}" height="${H}"/>
     ${lots.map(i => `<g class="clot" tabindex="0" role="button" data-lot="${i}" aria-label="在這塊空地建立新城市" transform="translate(${SLOTS[i].x} ${SLOTS[i].y})"><ellipse cx="0" cy="0" rx="58" ry="20" fill="#f8eccb" fill-opacity=".8" stroke="${O}" stroke-width="2.5" stroke-dasharray="7 7"/><path d="M0 2 V-30" stroke="#8a5a3c" stroke-width="6" stroke-linecap="round"/><rect x="-39" y="-57" width="78" height="30" rx="7" fill="#fffdf5" stroke="${O}" stroke-width="2.5"/><text x="0" y="-36" text-anchor="middle" font-size="17" font-weight="700" fill="${O}">＋ 建城</text></g>`).join("")}
     ${byY.map(c => `<g class="ccity${c.dim ? " dim" : ""}" tabindex="0" role="button" data-city="${esc(c.id)}" aria-label="${esc(c.label)}" transform="translate(${SLOTS[c.slot].x} ${SLOTS[c.slot].y})">${town(c)}${plate(c)}</g>`).join("")}
     <g id="cMe" class="cme">${me}</g>
