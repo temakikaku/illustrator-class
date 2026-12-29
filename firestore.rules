@@ -235,5 +235,168 @@ service cloud.firestore {
         && request.resource.data.get('tcAt', 0) == resource.data.get('tcAt', 0));
       allow delete: if isTeacher();
     }
+    // ===== 國家地圖：一座城市 = 一門課程 =====
+    // courses/{c} 是城市的公開介紹（課程名稱、地標…），大家可讀，老師可建立和修改
+    // 原本的 Illustrator 課代號是 main，資料仍在上面各集合；其他城市的資料都在 courses/{c}/ 底下，規則和上面相同
+    match /courses/{c} {
+      allow read: if true;
+      allow create, update: if isTeacher()
+        && c.matches('^[a-z0-9]{2,8}$')
+        && request.resource.data.keys().hasOnly(['name', 'city', 'teacher', 'desc', 'mark', 'roof', 'st', 'slot', 'at'])
+        && shortStr(request.resource.data.name, 20) && shortStr(request.resource.data.city, 8)
+        && shortStr(request.resource.data.teacher, 20) && shortStr(request.resource.data.desc, 200)
+        && request.resource.data.st in ['open', 'soon', 'hid'];
+
+      function cp(col, id) { return /databases/$(database)/documents/courses/$(c)/$(col)/$(id); }
+      // 本人，而且已經加入這門課程
+      function mine(sid) { return isStudent(sid) && exists(cp('students', sid)); }
+      function myLink() { return /databases/$(database)/documents/links/$(request.auth.uid); }
+      function inCity() { return isStaff() || (signedIn() && exists(myLink()) && exists(cp('students', get(myLink()).data.sid))); }
+      function cOwner(g) { return g is string && existsAfter(cp('gmap', g)) && mine(getAfter(cp('gmap', g)).data.sid); }
+      function cGuestOn() { return !exists(cp('live', 'hall')) || get(cp('live', 'hall')).data.get('guest', true) == true; }
+
+      // 學生名單：學生自己進城（城市開放時）就是加入課程
+      match /students/{sid} {
+        allow read: if isStudent(sid) || isStaff();
+        allow create: if isStaff() || (isStudent(sid) && okAv()
+          && get(/databases/$(database)/documents/courses/$(c)).data.st == 'open');
+        allow update: if isStaff() || (isStudent(sid) && keepF('sid') && keepF('cls') && keepF('seat') && okAv());
+        allow delete: if isStaff();
+      }
+      match /live/{d} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
+      match /presence/{sid} {
+        allow read: if isStaff();
+        allow write: if mine(sid);
+      }
+      match /gidOf/{sid} {
+        allow read: if mine(sid) || isStaff();
+        allow create: if (mine(sid) || isStaff())
+          && request.resource.data.keys().hasOnly(['g'])
+          && request.resource.data.g is string
+          && getAfter(cp('gmap', request.resource.data.g)).data.sid == sid;
+        allow delete: if isTeacher();
+      }
+      match /gmap/{g} {
+        allow read: if isStaff();
+        allow create: if (mine(request.resource.data.sid) || isStaff())
+          && request.resource.data.keys().hasOnly(['sid'])
+          && getAfter(cp('gidOf', request.resource.data.sid)).data.g == g;
+        allow delete: if isTeacher();
+      }
+      match /gal/{g} {
+        allow read: if true;
+        allow create, update: if (cOwner(g) || isStaff())
+          && request.resource.data.keys().hasOnly(['name', 'cls', 'seat', 'intro'])
+          && shortStr(request.resource.data.name, 20) && shortStr(request.resource.data.get('cls', ''), 20)
+          && shortStr(request.resource.data.get('seat', ''), 6) && shortStr(request.resource.data.get('intro', ''), 400);
+        allow delete: if isStaff();
+      }
+      match /gworks/{id} {
+        allow read: if true;
+        allow create: if (cOwner(request.resource.data.g) || isStaff())
+          && request.resource.data.keys().hasOnly(['g', 't', 'd', 'thumb', 'at', 'term', 'cls'])
+          && shortStr(request.resource.data.t, 40) && shortStr(request.resource.data.d, 300)
+          && shortStr(request.resource.data.get('term', ''), 12) && shortStr(request.resource.data.get('cls', ''), 20)
+          && request.resource.data.thumb is string && request.resource.data.thumb.size() < 80000;
+        allow update: if isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cls'])
+          && shortStr(request.resource.data.cls, 20);
+        allow delete: if cOwner(resource.data.g) || isStaff();
+      }
+      match /gimgs/{id} {
+        allow read: if true;
+        allow create: if (cOwner(request.resource.data.g) || isStaff())
+          && request.resource.data.keys().hasOnly(['g', 'img'])
+          && request.resource.data.img is string && request.resource.data.img.size() < 1000000;
+        allow delete: if cOwner(resource.data.g) || isStaff();
+      }
+      match /gcomments/{id} {
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasOnly(['booth', 'work', 'by', 'name', 'text', 'stars', 'at', 'guest'])
+          && shortStr(request.resource.data.booth, 64) && shortStr(request.resource.data.work, 64)
+          && shortStr(request.resource.data.name, 20)
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200
+          && request.resource.data.stars is int && request.resource.data.stars >= 0 && request.resource.data.stars <= 5
+          && request.resource.data.at is number
+          && (
+            isStaff()
+            || (inCity() && request.resource.data.guest == false && request.resource.data.by == '' && request.resource.data.name == '同學'
+                && existsAfter(cp('gcauthors', id)) && getAfter(cp('gcauthors', id)).data.by == request.auth.uid)
+            || (cGuestOn() && request.resource.data.guest == true && request.resource.data.by == '')
+          );
+        allow update: if isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['by', 'name'])
+          && request.resource.data.by == '' && request.resource.data.name == '同學'
+          && existsAfter(cp('gcauthors', id));
+        allow delete: if (signedIn() && resource.data.by != '' && resource.data.by == request.auth.uid)
+          || (signedIn() && exists(cp('gcauthors', id)) && get(cp('gcauthors', id)).data.by == request.auth.uid)
+          || isStaff();
+      }
+      match /gcauthors/{id} {
+        allow read: if isStaff() || (signedIn() && resource.data.by == request.auth.uid);
+        allow create: if request.resource.data.keys().hasOnly(['by', 'sid', 'name'])
+          && request.resource.data.by is string && shortStr(request.resource.data.sid, 20) && shortStr(request.resource.data.name, 20)
+          && (
+            isStaff()
+            || (request.resource.data.by == request.auth.uid && mine(request.resource.data.sid)
+                && !exists(cp('gcomments', id))
+                && getAfter(cp('gcomments', id)).data.guest == false)
+          );
+        allow delete: if isStaff() || (signedIn() && resource.data.by == request.auth.uid);
+      }
+      match /clouds/{id} {
+        allow read: if inCity();
+        allow create, update: if mine(request.resource.data.sid)
+          && id == request.resource.data.act + '__' + request.resource.data.sid
+          && request.resource.data.keys().hasOnly(['act', 'sid', 'words', 'at'])
+          && request.resource.data.words is list && request.resource.data.words.size() <= 3
+          && wordOk(request.resource.data.words, 0) && wordOk(request.resource.data.words, 1) && wordOk(request.resource.data.words, 2);
+        allow delete: if isStaff() || mine(resource.data.sid);
+      }
+      match /hquest/{sid} {
+        allow read: if mine(sid) || isStaff();
+        allow create, update: if mine(sid)
+          && request.resource.data.keys().hasOnly(['a', 'at'])
+          && request.resource.data.a is map && request.resource.data.a.size() <= 10
+          && request.resource.data.at is int;
+        allow delete: if isStaff();
+      }
+      match /matches/{id} {
+        allow read: if inCity();
+        allow create, update: if mine(request.resource.data.sid)
+          && id == request.resource.data.act + '__' + request.resource.data.sid
+          && request.resource.data.keys().hasOnly(['act', 'sid', 'nick', 'n', 'miss', 'ms', 'tries', 'h', 'at'])
+          && (!('nick' in request.resource.data) || (request.resource.data.nick is string && request.resource.data.nick.size() <= 20))
+          && (!('h' in request.resource.data) || (request.resource.data.h is list && request.resource.data.h.size() <= 50))
+          && intIn(request.resource.data.n, 1, 20) && intIn(request.resource.data.miss, 0, 9999)
+          && intIn(request.resource.data.ms, 0, 3600000) && intIn(request.resource.data.tries, 1, 999);
+        allow delete: if isStaff() || mine(resource.data.sid);
+      }
+      match /grades/{term} {
+        allow read: if isStaff();
+        allow write: if isTeacher();
+      }
+      match /lessons/{lid} {
+        allow read: if inCity();
+        allow write: if isTeacher();
+      }
+      match /plans/{pid} {
+        allow read: if isStaff() || mine(resource.data.sid);
+        allow create: if isStaff() || (
+          mine(request.resource.data.sid)
+          && pid == request.resource.data.sid + '__' + request.resource.data.lid
+          && !('tc' in request.resource.data));
+        allow update: if isStaff() || (
+          mine(resource.data.sid)
+          && request.resource.data.sid == resource.data.sid
+          && request.resource.data.lid == resource.data.lid
+          && request.resource.data.get('tc', '') == resource.data.get('tc', '')
+          && request.resource.data.get('tcAt', 0) == resource.data.get('tcAt', 0));
+        allow delete: if isTeacher();
+      }
+    }
   }
 }

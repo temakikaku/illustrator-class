@@ -1,7 +1,20 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, addDoc, collection, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc as fdoc, getDoc, getDocs, setDoc, deleteDoc, addDoc, collection as fcol, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHER_EMAILS, STUDENT_DOMAIN } from "./firebase-config.js";
+import { MAP, SLOTS, SLOT_ORDER, ROOFS, ROOF_NAMES, MARKS, cityIcon, mapSvg, roadD, roadRoute } from "./country.js";
+
+/* ---------- 目前在哪一座城市（課程） ----------
+   網址 ?c=城市代號。沒有寫就是原本的 Illustrator 課（main），資料留在原本的位置；
+   其他城市的資料都放在 courses/{城市代號}/ 底下，課堂、作業規劃、展覽館、成績互不影響。
+   換城市會重新載入頁面，避免兩門課的資料混在一起。 */
+const MAIN = "main", okCid = c => typeof c === "string" && /^[a-z0-9]{2,8}$/.test(c);
+const cid = (c => okCid(c) ? c : MAIN)(new URLSearchParams(location.search).get("c"));
+const GLOBAL_COLS = new Set(["claims", "links", "admins", "courses", "booths", "works", "workImgs", "comments"]);
+const inRoot = c => cid === MAIN || GLOBAL_COLS.has(c);
+const doc = (f, c, ...rest) => typeof c !== "string" ? fdoc(f) : inRoot(c) ? fdoc(f, c, ...rest) : fdoc(f, "courses", cid, c, ...rest);
+const collection = (f, c) => inRoot(c) ? fcol(f, c) : fcol(f, "courses", cid, c);
+const cityDoc = (c, col, id) => c === MAIN ? fdoc(fs, col, id) : fdoc(fs, "courses", c, col, id);
 
 /* ---------- 共用小工具 ---------- */
 const $ = id => document.getElementById(id);
@@ -18,6 +31,7 @@ const cleanActs = l => Array.isArray(l) ? l.slice(0, 30).map((a, i) => ({ id: /^
 const sidEmail = sid => sid.toLowerCase() + "@" + STUDENT_DOMAIN;
 
 /* ---------- 狀態 ---------- */
+let country = { name: "課程王國" }, courses = [], joined = new Set(), joinedReady = false; // 國家、城市（課程）、我加入的城市
 let acts = [], S = { idx: 0, running: false, remain: 0, endsAt: 0 };
 let role = null, sid = null, authUser = null, me = null, page = "class", wantTeacher = false;
 let students = [], allStudents = [], presence = [], works = [], comments = [];
@@ -333,15 +347,27 @@ $("termSet").onclick = e => { const b = e.currentTarget; if (b.dataset.sure !== 
 /* ---------- 版面切換 ---------- */
 function render() {
   const hp = page === "hall", pp = page === "plan", tv = role === "teacher";
+  const cp = page === "map", lp = page === "login", gate = !cp && !lp && ((role === "student" && !joined.has(cid) && !hp) || (coursesReady && city().missing));
+  $("country").hidden = !cp; $("gate").hidden = !gate; $("bmain").classList.toggle("wide", cp); $("statusRow").hidden = cp;
+  $("tabW").setAttribute("aria-pressed", cp); $("tabL").hidden = !!role || !(cp || lp); $("tabL").setAttribute("aria-pressed", lp);
+  renderBrand(cp || lp); if (!cp) cShown = false;
   $("tabC").textContent = tv ? "教師控制台" : role ? "課堂" : "登入／課堂";
   $("tabC").setAttribute("aria-pressed", !hp && !pp && !(page === "me" && role === "student" && me)); $("tabH").setAttribute("aria-pressed", hp); $("tabP").setAttribute("aria-pressed", pp);
-  $("tabP").hidden = !(role === "teacher" || role === "student");
+  $("tabP").hidden = cp || lp || !(role === "teacher" || role === "student"); $("tabC").hidden = $("tabH").hidden = cp || lp;
   const mp = page === "me" && role === "student" && !!me;
   $("who").textContent = tv ? (RL[staffRole] || "老師") : "";
   $("tabMe").hidden = !(role === "student" && me); $("tabMe").setAttribute("aria-pressed", mp);
   if (role === "student" && me) { $("chipAv").innerHTML = avHtml(me.av); $("chipName").textContent = me.name; $("tabMe").title = `${me.name}（${me.sid}）· 我的個人資料`; }
   $("mepage").hidden = !mp;
   $("logout").hidden = !role;
+  if (cp) {
+    for (const k of ["auth", "tauth", "profile", "hall", "plan", "main", "manage", "records", "mepage", "termBar"]) $(k).hidden = true;
+    rtLeave(); if (fsOn) exitFs(); renderCountry(); return;
+  }
+  if (gate) {
+    for (const k of ["auth", "tauth", "profile", "hall", "plan", "main", "manage", "records", "mepage", "termBar"]) $(k).hidden = true;
+    rtLeave(); if (fsOn) exitFs(); renderGate(); return;
+  }
   const pend = role === "pending", needLogin = !role || pend;
   $("auth").hidden = !!role || wantTeacher || hp;
   $("tauth").hidden = !!role || !wantTeacher || hp;
@@ -351,12 +377,13 @@ function render() {
   $("main").hidden = hp || pp || needLogin || (role === "student" && !me);
   $("teacher").hidden = !tv; $("manage").hidden = hp || pp || !tv; $("records").hidden = hp || pp || !tv; $("main").classList.toggle("t", tv);
   if (mp) { $("plan").hidden = $("main").hidden = $("manage").hidden = $("records").hidden = true; $("title").textContent = "我的個人資料"; $("subt").textContent = "在這裡修改姓名、頭像和展覽館暱稱。學號、班級和座號不能自行修改。"; renderTermBar(); renderMePage(); return; }
-  $("title").textContent = hp ? "Illustrator 作品展覽館" : pp ? (tv ? "作業規劃與學習歷程" : "我的作業規劃與學習歷程") : "今天的 Illustrator 實作課";
-  $("subt").textContent = hp ? (isMember() ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。" : "歡迎參觀！不用登入就能欣賞作品，也可以留下路人點評。") : pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" :  "用 Google 帳號，或用學號＋密碼登入。")
+  $("title").textContent = hp ? `${city().name} 作品展覽館` : pp ? (tv ? "作業規劃與學習歷程" : "我的作業規劃與學習歷程") : `今天的${/^[ -~]/.test(city().name) ? " " : ""}${city().name}${/[ -~]$/.test(city().name) ? " " : ""}實作課`;
+  $("subt").textContent = hp ? (isMember() ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。" : "歡迎參觀！不用登入就能欣賞作品，也可以留下路人點評。") : pend ? "第一次登入，請填寫你的學號和姓名，完成後就會綁定到這個帳號。" : lp ? "登入後就能進入城市、加入課程。" : needLogin ? (wantTeacher ? "老師請用名單中的 Google 帳號或 Email 登入。" :  "用 Google 帳號，或用學號＋密碼登入。")
     : hp ? "逛逛每位同學的攤位，欣賞作品並留下你的點評。"
     : pp ? (tv ? "設定每堂課的作業與題目，追蹤全班規劃進度並給回饋。" : "每堂課動手前先規劃，課後寫下反思。一整學期的規劃會串成你的學習歷程。")
       : tv ? "切換關卡、控制倒數，並查看每位學生的學習歷程。"
         : me ? `${me.name} 同學你好，畫面會跟著老師自動切換，完成每一關記得按「我完成了」。` : "讀取你的資料中…";
+  if (lp || (needLogin && !hp)) $("title").textContent = lp ? `登入${country.name}` : `${city().city}・${city().name}`;
   renderTermBar();
   if (!hp) { rtLeave(); if (fsOn) exitFs(); }
   if (hp) { renderHall(); return; }
@@ -367,7 +394,9 @@ function render() {
   $("start").disabled = !acts.length || S.running || remainMs() === 0; $("pause").disabled = !S.running;
   renderStage(); renderMine(); if (tv) { renderActs(); renderRoster(); renderRecords(); }
 }
-function go(pg, hash) { page = pg; try { location.hash = hash || pg; } catch (e) { } render(); }
+function go(pg, hash) { const was = page; page = pg; try { location.hash = hash || pg; } catch (e) { } render(); if (was === "map" && pg !== "map") { logEnter(); beat(true); } }
+$("tabW").onclick = () => { flushPlan(); go("map"); };
+$("tabL").onclick = () => go("login");
 $("tabC").onclick = () => go("class");
 $("tabH").onclick = () => go("hall");
 $("tabMe").onclick = () => go("me");
@@ -400,19 +429,20 @@ $("regF").onsubmit = async e => {
 };
 let registering = false;
 const claimMsg = err => err && err.code === "permission-denied" ? "這個學號已經被其他帳號綁定了。如果是你本人，請找老師解除綁定。" : "註冊失敗，請檢查網路後再試。";
+// 個人資料（學號、姓名、頭像）全國共用，存在最外層的 students；out: true 表示還沒加入 Illustrator 課
 async function claimProfile(prof, user) {
   await setDoc(doc(fs, "claims", prof.sid), { uid: user.uid, at: Date.now() });
   await setDoc(doc(fs, "links", user.uid), { sid: prof.sid });
-  const now = Date.now(), ex = await getDoc(doc(fs, "students", prof.sid));
+  const now = Date.now(), ex = await getDoc(fdoc(fs, "students", prof.sid));
   if (ex.exists()) {
     // 班級、座號由老師管理：已經有值就不覆蓋
     const up = { ...prof, updatedAt: now }, od = ex.data() || {};
     if (str(od.cls, 20)) delete up.cls; if (str(od.seat, 6)) delete up.seat;
-    await setDoc(doc(fs, "students", prof.sid), up, { merge: true });
+    await setDoc(fdoc(fs, "students", prof.sid), up, { merge: true });
   }
-  else await setDoc(doc(fs, "students", prof.sid), { ...prof, terms: [curTerm], createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
-  const gx = await getDoc(doc(fs, "gidOf", prof.sid)).catch(() => null);
-  if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: prof.nick || "匿名同學", cls: prof.cls || "", seat: "" }, { merge: true }).catch(() => { });
+  else await setDoc(fdoc(fs, "students", prof.sid), { ...prof, out: true, terms: [], createdAt: now, updatedAt: now, done: {}, seen: {}, log: [{ at: now, ev: "reg", t: "完成註冊" }] });
+  const gx = await getDoc(fdoc(fs, "gidOf", prof.sid)).catch(() => null);
+  if (gx && gx.exists() && okId(gx.data().g)) await setDoc(fdoc(fs, "gal", gx.data().g), { name: prof.nick || "匿名同學", cls: prof.cls || "", seat: "" }, { merge: true }).catch(() => { });
 }
 $("pf").onsubmit = async e => {
   e.preventDefault(); if (!authUser) return; $("pfErr").textContent = "";
@@ -443,10 +473,10 @@ function saveMe() {
   if (role !== "student" || !me) return;
   me.updatedAt = Date.now(); me.log = (me.log || []).slice(-400);
   const body = JSON.parse(JSON.stringify(me));
-  wq = wq.then(() => setDoc(doc(fs, "students", sid), body)).catch(() => { $("doneMsg").textContent = "儲存失敗，請檢查網路。"; });
+  wq = wq.then(() => setDoc(doc(fs, "students", sid), body, { merge: true })).catch(() => { $("doneMsg").textContent = "儲存失敗，請檢查網路。"; });
 }
 function logEnter() {
-  if (role !== "student" || !me || !acts.length) return; const a = cur(); me.seen = me.seen || {};
+  if (role !== "student" || !me || !acts.length || page === "map") return; const a = cur(); me.seen = me.seen || {};
   if (me.seen[a.id]) return; me.seen[a.id] = Date.now();
   me.log = (me.log || []).concat({ at: Date.now(), ev: "enter", id: a.id, t: a.t }); saveMe(); renderMine();
 }
@@ -459,7 +489,7 @@ $("doneBtn").onclick = () => {
 };
 let lastBeat = 0;
 function beat(force) {
-  if (role !== "student" || !me) return; const now = Date.now();
+  if (role !== "student" || !me || page === "map") return; const now = Date.now();
   if (!force && now - lastBeat < 25000) return; lastBeat = now;
   setDoc(doc(fs, "presence", sid), { sid: me.sid, name: me.name, stage: S.idx + 1, at: now }).catch(() => { });
 }
@@ -535,7 +565,7 @@ async function ensureG() {
 // 舊版資料（以學號為主）自動搬到新格式，由老師登入時執行
 let migrating = false;
 async function migrateHall() {
-  if (migrating || role !== "teacher") return; migrating = true;
+  if (migrating || role !== "teacher" || cid !== MAIN) return; migrating = true;
   try {
     const [ob, ow, oc] = await Promise.all(["booths", "works", "comments"].map(c => getDocs(collection(fs, c)).catch(() => null)));
     if (!ob || !ow || !oc || (ob.empty && ow.empty && oc.empty)) return;
@@ -572,7 +602,7 @@ async function migrateHall() {
 // 舊的具名同學點評改成匿名：名字和帳號搬到 gcauthors，由老師登入時執行
 let anonDone = false;
 async function anonComments() {
-  if (anonDone || role !== "teacher") return; anonDone = true;
+  if (anonDone || role !== "teacher" || cid !== MAIN) return; anonDone = true;
   try {
     const s = await getDocs(query(collection(fs, "gcomments"), where("guest", "==", false)));
     for (const d of s.docs) {
@@ -620,7 +650,7 @@ function renderHall() {
   $("floor").innerHTML = bs.map(b => { const c = b.works[0]; return `<button class="booth${myG && b.g === myG ? " mine" : ""}" data-b="${esc(b.k)}"><div class="cv">${c && c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "尚未展出作品"}</div><div class="lb"><span class="code">${esc(b.code)}</span><span class="nm">${esc(b.name)}</span><span class="note" style="margin:0">${b.works.length} 件作品</span>${visited.has(b.g) ? `<span class="vs">已參觀</span>` : ""}</div></button>`; }).join("");
   $("floor").hidden = !bs.length || wMode;
   $("modeWalk").setAttribute("aria-pressed", wMode); $("modeList").setAttribute("aria-pressed", !wMode);
-  $("walk").hidden = !bs.length || !wMode; if (wMode && bs.length) { renderWalk(bs); if (h && !q) rtJoin(h.L); } else { if (!bs.length) $("wCard").hidden = true; rtLeave(); }
+  $("walk").hidden = !bs.length || !wMode; if (wMode && bs.length) { renderWalk(bs); if (h && !q) rtJoin(cid === MAIN ? h.L : (cid + "_" + h.L).slice(0, 12)); } else { if (!bs.length) $("wCard").hidden = true; rtLeave(); }
   $("floorNote").textContent = !H.hs.length ? "展覽館還沒有作品。學生登入後按「佈置我的攤位」上傳，第一件作品上傳後就會開館。" : !bs.length ? "找不到符合的攤位。" : "";
   renderBooth(); renderMy();
 }
@@ -1125,7 +1155,7 @@ $("dSave").onclick = async () => {
   $("dollDlg").close(); wSig = ""; if (page === "hall") renderHall(); rtSend(true);
   if (role === "student" && sid) {
     const kav = me && me.av && me.av.k === "kid"; // 頭像選了「大廳的我」：一起換
-    try { await setDoc(doc(fs, "students", sid), kav ? { doll: s, av: { k: "kid", d: s }, updatedAt: Date.now() } : { doll: s, updatedAt: Date.now() }, { merge: true }); if (me) { me.doll = s; if (kav) { me.av = { k: "kid", d: s }; $("chipAv").innerHTML = avHtml(me.av); } } } catch (e) { }
+    try { const dUp = kav ? { doll: s, av: { k: "kid", d: s }, updatedAt: Date.now() } : { doll: s, updatedAt: Date.now() }; await setDoc(doc(fs, "students", sid), dUp, { merge: true }); if (cid !== MAIN) await setDoc(fdoc(fs, "students", sid), dUp, { merge: true }); if (me) { me.doll = s; if (kav) { me.av = { k: "kid", d: s }; $("chipAv").innerHTML = avHtml(me.av); } } } catch (e) { }
   }
 };
 
@@ -1279,6 +1309,7 @@ $("meF").onsubmit = async e => {
   $("meSave").disabled = true; $("meMsg").textContent = "儲存中…";
   try {
     await setDoc(doc(fs, "students", sid), up, { merge: true });
+    if (cid !== MAIN) await setDoc(fdoc(fs, "students", sid), { name: up.name, nick: up.nick, av: up.av, updatedAt: now }, { merge: true });
     if (d.nick !== me.nick) { const gx = await getDoc(doc(fs, "gidOf", sid)).catch(() => null); if (gx && gx.exists() && okId(gx.data().g)) await setDoc(doc(fs, "gal", gx.data().g), { name: d.nick }, { merge: true }).catch(() => { }); }
     Object.assign(me, { name: up.name, nick: up.nick, av: up.av }); if (up.av.k !== "kid" && myAv !== up.av.k) { myAv = up.av.k; ls.set("ai-avatar", myAv); renderAvPick(); } if (up.log) me.log = up.log;
     meDraft = null; render(); $("meMsg").textContent = "✓ 已儲存";
@@ -1368,7 +1399,7 @@ $("mySaveIntro").onclick = async () => {
   if (!me) return;
   const nick = $("myNick").value.trim().slice(0, 20); if (!nick) { $("myMsg").textContent = "請先填寫暱稱。"; $("myNick").focus(); return; }
   try {
-    if (nick !== me.nick) await setDoc(doc(fs, "students", sid), { nick, updatedAt: Date.now() }, { merge: true });
+    if (nick !== me.nick) { await setDoc(doc(fs, "students", sid), { nick, updatedAt: Date.now() }, { merge: true }); if (cid !== MAIN) await setDoc(fdoc(fs, "students", sid), { nick, updatedAt: Date.now() }, { merge: true }); }
     me.nick = nick; const g = await ensureG(); await setDoc(doc(fs, "gal", g), { name: nick, cls: me.cls || "", seat: "", intro: $("myIntro").value.trim().slice(0, 400) }); $("myMsg").textContent = "已儲存";
   }
   catch (e) { $("myMsg").textContent = "儲存失敗，請檢查網路。"; }
@@ -1425,7 +1456,7 @@ const DEFAULT_Q = [
   { label: "本堂作品", hint: "從你的展覽館攤位選一件", type: "work", sec: "B", req: false }
 ];
 let lessons = [], allLessons = [], plans = [], admins = [], staffRole = null;
-function applyTerm() { lessons = allLessons.filter(l => tOf(l) === vTerm()); students = allStudents.filter(s => s.terms.includes(vTerm())); }
+function applyTerm() { lessons = allLessons.filter(l => tOf(l) === vTerm()); students = allStudents.filter(s => !s.out && s.terms.includes(vTerm())); }
 let pSel = null, pDraft = null, pSaveT = null, pTab = "prog", pvSel = null, lEd = null, qEd = null;
 const isOwnerUI = () => staffRole === "owner", canManage = () => staffRole === "owner" || staffRole === "teacher";
 const fid = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -1559,7 +1590,7 @@ function answerText(q, v) {
 }
 function printPlans(s, name) {
   const area = $("printArea"); area.innerHTML = "";
-  const h1 = document.createElement("h1"); h1.textContent = `${name}（${s}）Illustrator 課程學習歷程`; area.append(h1);
+  const h1 = document.createElement("h1"); h1.textContent = `${name}（${s}）${city().name} 課程學習歷程`; area.append(h1);
   lessons.forEach(l => {
     const p = planOf(s, l.id); if (!p) return;
     const h = document.createElement("h2"); h.textContent = `第 ${lessonNo(l)} 堂　${l.title}${l.date ? "（" + l.date + "）" : ""}`; area.append(h);
@@ -1976,6 +2007,165 @@ $("lBulk").onclick = () => { lEd = null; qEd = null; bk = { kind: "les", text: "
 $("lCopyT").onclick = () => { lEd = null; qEd = null; bk = { kind: "copy" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
 $("qBulk").onclick = () => { if (!qLesson) return; lEd = null; qEd = null; bk = { kind: "q", text: "" }; renderEdBox(); $("edBox").scrollIntoView({ block: "nearest" }); };
 
+/* ---------- 國家地圖：一座城市就是一門課程 ---------- */
+const MAIN_CITY = { id: MAIN, name: "Illustrator", city: "向量城", teacher: "", desc: "用鋼筆、形狀和色彩，畫出自己的向量插畫。", mark: "pen", roof: "teal", st: "open", slot: SLOT_ORDER[0] };
+const normCity = (id, x) => { const b = id === MAIN ? MAIN_CITY : { name: "未命名課程", city: "新城市", mark: "book", roof: "coral", slot: -1 }; x = x || {}; return { id, name: str(x.name, 20) || b.name, city: str(x.city, 8) || b.city, teacher: str(x.teacher, 20), desc: str(x.desc ?? b.desc, 200), mark: MARKS[x.mark] ? x.mark : b.mark, roof: ROOFS[x.roof] ? x.roof : b.roof, st: ["open", "soon", "hid"].includes(x.st) ? x.st : "open", slot: Number.isInteger(x.slot) && SLOTS[x.slot] ? x.slot : b.slot }; };
+const cityHint = ls.get("ai-city-c", null); // 上一頁點的城市：資料還沒讀到時先用這個名字
+let cSel = null, cAt = null, cBusy = false, cSig = "", cWalk = 0, cyId = null, cySlot = 0, coursesReady = false, cShown = false;
+const city = (id = cid) => courses.find(c => c.id === id) || (id === MAIN ? normCity(MAIN) : cityHint && cityHint.id === id && !coursesReady ? { ...normCity(id, cityHint), missing: true } : { ...normCity(id), name: "課程", city: "城市", missing: true });
+const canSee = c => role === "teacher" || c.st !== "hid" || joined.has(c.id);
+const cityUrl = (c, hash) => location.pathname + (c === MAIN ? "" : "?c=" + c) + "#" + hash;
+function renderBrand(nation) {
+  const c = city(), t = nation ? country.name : `${c.name} 課堂互動平台`;
+  $("bLogo").textContent = nation ? "國" : c.id === MAIN && c.name === "Illustrator" ? "Ai" : [...c.name][0]; $("bName0").textContent = t; $("fName").textContent = t;
+  $("wfsName").textContent = `🖼 ${c.name} 展示館`; document.title = nation ? `${country.name}｜課堂互動平台` : `${c.name}｜${c.city}`;
+}
+function startCountry() {
+  courses = [normCity(MAIN)]; if (!fs) return;
+  onSnapshot(fcol(fs, "courses"), s => {
+    const l = s.docs.filter(d => d.id === MAIN || okCid(d.id)).map(d => normCity(d.id, d.data())); if (!l.some(c => c.id === MAIN)) l.push(normCity(MAIN));
+    // 兩座城市剛好選到同一塊地時，後面的自動換到空地
+    const used = new Set(); l.sort((a, b) => (a.id === MAIN ? -1 : b.id === MAIN ? 1 : a.id.localeCompare(b.id))).forEach(c => { if (c.slot < 0 || used.has(c.slot)) c.slot = SLOT_ORDER.find(i => !used.has(i)) ?? -1; used.add(c.slot); });
+    courses = l.filter(c => c.slot >= 0); coursesReady = true; $("cWarn").hidden = true; render(); checkJoined();
+  }, () => { $("cWarn").hidden = false; $("cWarn").textContent = "讀不到城市資料，現在只顯示 Illustrator 課。請重新整理再試一次。"; });
+  onSnapshot(fdoc(fs, "live", "country"), s => { const n = s.exists() ? str(s.data().name, 16).trim() : ""; country.name = n || "課程王國"; render(); }, () => { });
+}
+/* 我加入了哪些城市：在城市的學生名單裡就算加入 */
+async function loadJoined(c, s0) { try { const s = await getDoc(cityDoc(c, "students", s0)); return s.exists() && !(c === MAIN && s.data().out === true); } catch (e) { return false; } }
+async function checkJoined() {
+  if (role !== "student") return; const s0 = sid, l = courses.filter(c => !joined.has(c.id)), ok = await Promise.all(l.map(c => loadJoined(c.id, s0)));
+  if (role !== "student" || sid !== s0) return; l.forEach((c, i) => { if (ok[i] && c.id !== cid) joined.add(c.id); }); joinedReady = true; if (page === "map") renderCountry();
+}
+/* 姓名、暱稱、頭像、造型全國共用：進城時把最新的帶進這座城市 */
+async function syncProfile() {
+  if (cid === MAIN) return;
+  try {
+    const [a, b] = (await Promise.all([getDoc(fdoc(fs, "students", sid)), getDoc(doc(fs, "students", sid))])).map(s => s.exists() ? s.data() : {}), up = {};
+    for (const k of ["name", "nick", "av", "doll"]) if (a[k] !== undefined && JSON.stringify(a[k]) !== JSON.stringify(b[k])) up[k] = a[k];
+    if (!Object.keys(up).length) return;
+    await setDoc(doc(fs, "students", sid), up, { merge: true });
+    if (up.nick) { const g = await getDoc(doc(fs, "gidOf", sid)); if (g.exists() && okId(g.data().g)) await setDoc(doc(fs, "gal", g.data().g), { name: str(up.nick, 20) }, { merge: true }); }
+  } catch (e) { }
+}
+async function joinCity(c) {
+  const now = Date.now(), t = await getDoc(cityDoc(c.id, "live", "term")), term = t.exists() && okTerm(t.data().cur) ? t.data().cur : DEF_TERM;
+  const pf = await getDoc(fdoc(fs, "students", sid)), p = pf.exists() ? pf.data() : {}, ev = { at: now, ev: "enter", t: `${c.city}，加入「${c.name}」課程` };
+  if (c.id === MAIN) await setDoc(fdoc(fs, "students", sid), { out: false, terms: [term], updatedAt: now, log: (Array.isArray(p.log) ? p.log : []).concat(ev).slice(-400) }, { merge: true });
+  else {
+    const n = { sid, name: str(p.name, 20), nick: str(p.nick, 20), cls: str(p.cls, 20), seat: str(p.seat, 6), terms: [term], createdAt: now, updatedAt: now, done: {}, seen: {}, log: [ev] };
+    if (p.av) n.av = p.av; if (typeof p.doll === "string") n.doll = p.doll;
+    await setDoc(cityDoc(c.id, "students", sid), n);
+  }
+  joined.add(c.id);
+}
+async function goCity(c, hash = "class") {
+  ls.set("ai-city-c", { id: c.id, name: c.name, city: c.city, slot: c.slot }); ls.set("ai-city-at", c.slot);
+  if (c.id === cid) { go(hash); return; }
+  flushPlan(); await Promise.race([Promise.all([pq, wq]).catch(() => { }), new Promise(r => setTimeout(r, 3000))]); // 先把還沒存好的內容存完
+  location.href = cityUrl(c.id, hash);
+}
+/* 進入城市：還沒加入的學生會先加入課程 */
+async function enterCity(id, msg) {
+  const c = city(id); if (cBusy || c.missing) return; cBusy = true; const say = t => { if (msg && msg.isConnected) msg.textContent = t; };
+  try {
+    if (role === "student" && !joined.has(id)) {
+      if (c.st !== "open") { say("這座城市還沒開放加入。"); return; }
+      say("加入課程中…"); await joinCity(c);
+      if (id === cid) { subscribe(); render(); }
+    }
+    if (page === "map" && $("cSvg") && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+      const s = SLOTS[c.slot], el = $("cSvg"); el.style.transformOrigin = `${s.x / MAP.w * 100}% ${(s.y - 40) / MAP.h * 100}%`; el.classList.add("zoom"); await new Promise(r => setTimeout(r, 420));
+    }
+    await goCity(c);
+  } catch (e) { say("沒有成功加入，請檢查網路後再試一次。"); }
+  finally { cBusy = false; const el = $("cSvg"); if (el) el.classList.remove("zoom"); }
+}
+const cityTag = c => c.st === "soon" ? ["籌備中", "#ffd9b8"] : c.st === "hid" ? ["已關閉", "#d8dde0"] : role === "student" && joined.has(c.id) ? ["已加入", "#f7d774"] : null;
+function cardHtml(c, inGate) {
+  const mine = joined.has(c.id), tag = cityTag(c), stu = role === "student", can = role === "teacher" || !role || role === "pending" || mine || c.st === "open";
+  const label = stu && !mine ? "進入城市，加入課程" : !role || role === "pending" ? "登入並進入城市" : "進入城市";
+  return `<div class="ccic">${cityIcon(c.mark, c.roof)}</div><div class="cctx"><h2>${esc(c.city)}${tag ? `<span class="ctag" style="background:${tag[1]}">${tag[0]}</span>` : ""}</h2><div class="ccn">${esc(c.name)}${c.teacher ? `　<span>${esc(c.teacher)} 老師</span>` : ""}</div>${c.desc ? `<p>${esc(c.desc)}</p>` : ""}</div>
+    <div class="ccb">${can ? `<button type="button" class="btn p big" data-enter="${c.id}">${label}</button>` : `<p class="note" style="margin:0">${c.st === "soon" ? "這座城市還在籌備，開放後就能加入。" : "這座城市已經關閉，不再開放加入。"}</p>`}
+      ${c.st === "open" || mine || role === "teacher" ? `<button type="button" class="btn" data-visit="${c.id}">參觀展覽館</button>` : ""}${!inGate && role === "teacher" && canManage() ? `<button type="button" class="btn" data-cedit="${c.id}">編輯城市</button>` : ""}${inGate ? `<button type="button" class="btn" data-tomap="1">回國家地圖</button>` : ""}</div><p class="note cmsg" role="status"></p>`;
+}
+function renderCountry() {
+  const tv = role === "teacher", edit = tv && canManage(), vis = courses.filter(canSee);
+  $("title").textContent = country.name;
+  $("subt").textContent = tv ? (edit ? "每座城市是一門課程。點城市進入上課，點空地上的「建城」開一門新課。" : "每座城市是一門課程，點城市就能進入。") : "每座城市是一門課程。點一座城市走過去，進城就加入那門課。";
+  if (cAt === null) { const l = ls.get("ai-city-at", -1), h = vis.find(c => c.slot === l) || vis.find(c => c.id === MAIN) || vis[0]; cAt = h ? h.slot : SLOT_ORDER[0]; }
+  const lots = edit && coursesReady ? SLOTS.map((_, i) => i).filter(i => !courses.some(c => c.slot === i)) : [];
+  const cities = vis.map(c => ({ ...c, tag: cityTag(c), dim: c.st !== "open" && !joined.has(c.id), label: `${c.city}，${c.name} 課程${cityTag(c) ? "，" + cityTag(c)[0] : ""}` }));
+  const sig = JSON.stringify([cities, lots, dollStr(myDoll)]);
+  if (sig !== cSig) {
+    const f = document.activeElement, k = f && f.dataset && $("cMap").contains(f) ? (f.dataset.city ? `[data-city="${f.dataset.city}"]` : "") : ""; cSig = sig; cancelAnimationFrame(cWalk);
+    const sx = $("cScroll").scrollLeft; $("cMap").innerHTML = mapSvg({ cities, lots, esc, me: `<g class="cfig"><svg x="-38" y="-86" width="76" height="92" viewBox="0 0 76 92" overflow="visible"><foreignObject x="0" y="0" width="76" height="92"><div xmlns="http://www.w3.org/1999/xhtml" class="cdoll">${figHtml(myDoll)}</div></foreignObject></svg></g>` });
+    $("cScroll").scrollLeft = sx; placeMe(...meAt(cAt)); if (k && $("cMap").querySelector(k)) $("cMap").querySelector(k).focus({ preventScroll: true });
+  }
+  if (!cShown) { cShown = true; const b = $("cScroll"); b.scrollLeft = SLOTS[cAt].x / MAP.w * b.scrollWidth - b.clientWidth / 2; } // 手機：一打開地圖就看到自己的位置
+  const sel = cSel && vis.find(c => c.id === cSel); $("cMap").querySelectorAll("[data-city]").forEach(e => e.classList.toggle("on", !!sel && e.dataset.city === cSel));
+  $("cCard").hidden = !sel; const h = sel ? `<button type="button" class="ccx" data-cclose="1" aria-label="關閉">✕</button>` + cardHtml(sel) : ""; if ($("cCard")._h !== h) { $("cCard").innerHTML = h; $("cCard")._h = h; }
+  $("cList").innerHTML = vis.map(c => { const t = cityTag(c); return `<button type="button" class="citem" data-pick="${c.id}" aria-pressed="${c.id === cSel}">${cityIcon(c.mark, c.roof)}<span><b>${esc(c.city)}</b><small>${esc(c.name)}</small></span>${t ? `<span class="ctag" style="background:${t[1]}">${t[0]}</span>` : ""}</button>`; }).join("");
+  $("cName").hidden = !edit || !$("cNameF").hidden; if (!edit) $("cNameF").hidden = true;
+}
+/* 我的角色沿著道路走到城市 */
+const meAt = i => [SLOTS[i].x - 62, SLOTS[i].y + 30, 1];
+function placeMe(x, y, dir) { const m = $("cMe"); if (m) m.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${dir} 1)`); }
+function walkTo(slot) {
+  const from = cAt; if (from === slot) return; cAt = slot; cancelAnimationFrame(cWalk); const m = $("cMe"); if (!m) return;
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) { placeMe(...meAt(slot)); return; }
+  // 路線：城市旁 → 沿著道路 → 目的地旁
+  const pts = [meAt(from)], p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  for (const { i, rev } of roadRoute(from, slot)) { p.setAttribute("d", roadD(i)); const L = p.getTotalLength(), n = 14; for (let k = 0; k <= n; k++) { const q = p.getPointAtLength(L * (rev ? n - k : k) / n); pts.push([q.x, q.y + 12]); } }
+  pts.push(meAt(slot)); const seg = [0]; for (let k = 1; k < pts.length; k++) seg[k] = seg[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+  const len = seg[seg.length - 1], dur = Math.min(2200, len * 3.2), t0 = performance.now(); let dir = 1; m.classList.add("go");
+  const step = now => {
+    const t = Math.min(1, (now - t0) / dur), d = len * t; let k = 1; while (k < pts.length - 1 && seg[k] < d) k++;
+    const a = pts[k - 1], b = pts[k], u = (d - seg[k - 1]) / ((seg[k] - seg[k - 1]) || 1); if (Math.abs(b[0] - a[0]) > 1) dir = b[0] < a[0] ? -1 : 1;
+    placeMe(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, t === 1 ? 1 : dir); if (t < 1) cWalk = requestAnimationFrame(step); else m.classList.remove("go");
+  };
+  cWalk = requestAnimationFrame(step);
+}
+function pickCity(id) { const c = courses.find(x => x.id === id); if (!c) return; cSel = id; renderCountry(); walkTo(c.slot); }
+function renderGate() {
+  const c = city(); $("title").textContent = c.missing && coursesReady ? "找不到這座城市" : `歡迎來到${c.city}`;
+  $("subt").textContent = c.missing ? (coursesReady ? "這個連結的城市不存在，請回國家地圖選一座城市。" : "讀取城市資料中…") : "你還沒加入這門課程，進城後就會加入。";
+  const h = c.missing ? `<button type="button" class="btn p" data-tomap="1">回國家地圖</button>` : cardHtml(c, true); if ($("gate")._h !== h) { $("gate").innerHTML = h; $("gate")._h = h; }
+}
+function cityClick(e) {
+  const g = k => e.target.closest(`[data-${k}]`), box = e.currentTarget; let b;
+  if (b = g("lot")) openCity(null, +b.dataset.lot);
+  else if (b = g("city")) pickCity(b.dataset.city);
+  else if (b = g("pick")) { pickCity(b.dataset.pick); if (innerWidth < 1000) $("cScroll").scrollTo({ left: SLOTS[cAt].x / MAP.w * $("cScroll").scrollWidth - $("cScroll").clientWidth / 2, behavior: "smooth" }); }
+  else if (b = g("enter")) enterCity(b.dataset.enter, box.querySelector(".cmsg"));
+  else if (b = g("visit")) goCity(city(b.dataset.visit), "hall");
+  else if (b = g("cedit")) openCity(b.dataset.cedit);
+  else if (g("cclose")) { cSel = null; renderCountry(); }
+  else if (g("tomap")) go("map");
+}
+["cMap", "cCard", "cList", "gate"].forEach(k => $(k).addEventListener("click", cityClick));
+$("cMap").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-city],[data-lot]")) { e.preventDefault(); cityClick(e); } });
+$("cName").onclick = () => { $("cNameF").hidden = false; $("cName").hidden = true; $("cNameIn").value = country.name; $("cNameIn").focus(); };
+$("cNameF").onsubmit = e => { e.preventDefault(); const n = $("cNameIn").value.trim().slice(0, 16); if (!n) return; setDoc(fdoc(fs, "live", "country"), { name: n }).then(() => { $("cNameF").hidden = true; renderCountry(); }).catch(() => { $("cWarn").hidden = false; $("cWarn").textContent = "國名沒有儲存，請檢查網路。"; }); };
+/* 老師：建立、編輯城市 */
+$("cyMark").innerHTML = Object.entries(MARKS).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
+$("cyRoof").innerHTML = Object.entries(ROOF_NAMES).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
+const cyPrev = () => { $("cyPrev").innerHTML = cityIcon($("cyMark").value, $("cyRoof").value); };
+$("cyMark").onchange = $("cyRoof").onchange = cyPrev;
+function openCity(id, slot) {
+  const c = id ? city(id) : { name: "", city: "", teacher: "", desc: "", mark: Object.keys(MARKS)[courses.length % 8], roof: Object.keys(ROOFS)[courses.length % 6], st: "open" }; cyId = id; cySlot = id ? c.slot : slot;
+  $("cyT").textContent = id ? "編輯城市" : "建立新城市"; $("cyOk").textContent = id ? "儲存" : "建立城市"; $("cyErr").textContent = "";
+  $("cyName").value = c.name; $("cyCity").value = c.city; $("cyTea").value = c.teacher; $("cyDesc").value = c.desc; $("cyMark").value = c.mark; $("cyRoof").value = c.roof; $("cySt").value = c.st; cyPrev(); $("cityDlg").showModal();
+}
+$("cyCancel").onclick = () => $("cityDlg").close();
+$("cityF").onsubmit = async e => {
+  e.preventDefault(); const name = $("cyName").value.trim().slice(0, 20), cn = $("cyCity").value.trim().slice(0, 8); if (!name || !cn) { $("cyErr").textContent = "請填寫課程名稱和城市名稱。"; return; }
+  const id = cyId || "c" + Math.random().toString(36).slice(2, 7).padEnd(5, "0"), b = writeBatch(fs); $("cyOk").disabled = true;
+  b.set(fdoc(fs, "courses", id), { name, city: cn, teacher: $("cyTea").value.trim().slice(0, 20), desc: $("cyDesc").value.trim().slice(0, 200), mark: $("cyMark").value, roof: $("cyRoof").value, st: $("cySt").value, slot: cySlot, at: Date.now() });
+  if (!cyId) b.set(fdoc(fs, "courses", id, "live", "term"), { cur: curTerm, list: [curTerm] });
+  try { await b.commit(); $("cityDlg").close(); pickCity(id); } catch (err) { $("cyErr").textContent = "沒有儲存成功：請確認你是老師帳號，並檢查網路。"; }
+  $("cyOk").disabled = false;
+};
+
 /* ---------- 路由 ---------- */
 let pendingBooth = null;
 function route() {
@@ -1987,8 +2177,10 @@ function route() {
   else if (h === "me") { page = "me"; }
   else if (h.startsWith("plan-")) { page = "plan"; if (pSel !== h.slice(5)) { flushPlan(); pSel = h.slice(5); pDraft = null; } }
   else if (h === "class" || h === "teacher") page = "class";
-  else page = "hall";
-  render();
+  else if (h === "login") page = role && role !== "pending" ? "map" : "login";
+  else if (h === "map" || cid === MAIN) page = "map";
+  else page = "class";
+  render(); if (page !== "map") { logEnter(); beat(true); }
 }
 window.addEventListener("hashchange", route);
 
@@ -2026,7 +2218,7 @@ function subscribe() {
     unsubs.push(onSnapshot(collection(fs, "plans"), s => { plans = s.docs.map(normP); if (page === "plan") { const ta = document.activeElement; if (ta && ta.id === "tcIn") return; renderPlan(); } }, () => { }));
     unsubs.push(onSnapshot(collection(fs, "grades"), s => { grades = {}; s.docs.forEach(d => { if (okTerm(d.id)) grades[d.id] = normGrade(d.data()); }); if (page === "plan" && pTab === "grade") renderGrades(); }, () => { }));
     unsubs.push(onSnapshot(collection(fs, "admins"), s => { admins = s.docs.map(d => { const x = d.data() || {}; return { email: d.id, name: str(x.name, 20), role: RL[x.role] ? x.role : "ta" }; }); if (page === "plan" && pTab === "adm") renderAdmins(); }, () => { }));
-    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), av: cleanAv(x.av), terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); if (page === "plan" && pTab === "grade") renderGrades(); }));
+    unsubs.push(onSnapshot(collection(fs, "students"), s => { allStudents = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), cls: str(x.cls, 20), seat: str(x.seat, 6), av: cleanAv(x.av), out: x.out === true, terms: sTerms(x), done: x.done || {}, log: Array.isArray(x.log) ? x.log : [], updatedAt: +x.updatedAt || 0 }; }); applyTerm(); renderRecords(); if (page === "plan" && pTab === "prog") renderMatrix(); if (page === "plan" && pTab === "grade") renderGrades(); }));
     unsubs.push(onSnapshot(collection(fs, "presence"), s => { presence = s.docs.map(d => { const x = d.data() || {}; return { sid: str(x.sid, 20), name: str(x.name, 20), stage: +x.stage || 0, at: +x.at || 0 }; }); if (page === "class") renderRoster(); }));
   }
   unsubs.push(onSnapshot(collection(fs, "matches"), s => { matches = s.docs.map(d => { const x = d.data() || {}, num = (v, mx) => Math.max(0, Math.min(mx, Math.round(+v) || 0)); return { id: d.id, act: str(x.act, 40), sid: str(x.sid, 20), nick: str(x.nick, 20), n: num(x.n, 20), miss: num(x.miss, 9999), ms: num(x.ms, 36e5), tries: num(x.tries, 999), h: Array.isArray(x.h) ? x.h.slice(-50).filter(y => y && typeof y === "object").map(y => ({ miss: num(y.miss, 9999), ms: num(y.ms, 36e5), at: num(y.at, 9e15) })) : [] }; }); renderMatch(); }, () => { }));
@@ -2040,17 +2232,25 @@ function subscribe() {
 
 async function resolveRole(u) {
   rtLeave(); authUser = u; me = null; cAuth = {}; students = []; allStudents = []; presence = []; viewTerm = null; myG = null; gOfSid = {}; sidOfG = {};
-  if (!u) { role = null; sid = null; clearSubs(); setConn(false, "尚未登入"); render(); return; }
+  if (!u) { role = null; sid = null; joined = new Set(); joinedReady = false; clearSubs(); setConn(false, "尚未登入"); render(); return; }
   const email = (u.email || "").toLowerCase(); staffRole = null; plans = []; lessons = []; allLessons = []; grades = {}; gDraft = null;
   if (TEACHER_EMAILS.map(x => x.toLowerCase()).includes(email)) staffRole = "owner";
   else if (email && !email.endsWith("@" + STUDENT_DOMAIN)) { try { const a = await getDoc(doc(fs, "admins", email)); if (a.exists() && RL[a.data().role]) staffRole = a.data().role; } catch (e) { } }
-  if (staffRole) {
+  joined = new Set(); joinedReady = false; if (staffRole) {
     role = "teacher"; sid = null; if (wantTeacher) { try { location.hash = "class"; } catch (e) { } wantTeacher = false; }
+    if (page === "login") go("map");
     subscribe(); render(); return;
   }
   let link = null;
   try { const s = await getDoc(doc(fs, "links", u.uid)); if (s.exists()) link = s.data(); } catch (e) { }
-  if (link && /^[a-z0-9]{1,20}$/.test(link.sid || "")) { role = "student"; sid = link.sid; if (wantTeacher) { try { location.hash = "class"; } catch (e) { } wantTeacher = false; } subscribe(); render(); return; }
+  if (link && /^[a-z0-9]{1,20}$/.test(link.sid || "")) {
+    const s0 = link.sid, mine = await loadJoined(cid, s0); if (auth.currentUser !== u) return;
+    role = "student"; sid = s0; if (mine) joined.add(cid);
+    if (wantTeacher) { try { location.hash = "class"; } catch (e) { } wantTeacher = false; }
+    if (page === "login") go("map");
+    if (mine) { await syncProfile(); subscribe(); } else { clearSubs(); setConn(true, "已登入"); }
+    render(); checkJoined(); return;
+  }
   role = "pending"; sid = null; clearSubs(); setConn(false, "尚未完成學號綁定");
   const pw = email.endsWith("@" + STUDENT_DOMAIN);
   $("pfSid").value = pw ? email.slice(0, -(STUDENT_DOMAIN.length + 1)) : ""; $("pfSid").readOnly = pw;
@@ -2058,6 +2258,7 @@ async function resolveRole(u) {
   render();
 }
 
+startCountry();
 route();
 startHall();
 if (auth) {
