@@ -2030,6 +2030,21 @@ function startCountry() {
   }, () => { $("cWarn").hidden = false; $("cWarn").textContent = "讀不到城市資料，現在只顯示 Illustrator 課。請重新整理再試一次。"; });
   onSnapshot(fdoc(fs, "live", "country"), s => { const n = s.exists() ? str(s.data().name, 16).trim() : ""; country.name = n || "課程王國"; render(); }, () => { });
 }
+/* 老師第一次登入新版時，自動建好目前的課程城市。只做一次，之後都由老師在地圖上管理 */
+const FIRST_CITIES = {
+  office: { name: "Office", city: "文書城", desc: "學會文書、試算表和簡報，把資料整理得清楚又好看。", mark: "doc", roof: "coral", st: "open", slot: 7 },
+  video: { name: "影片製作", city: "影片城", desc: "下學期開課。", mark: "film", roof: "gold", st: "soon", slot: 5 }
+};
+let seeding = false;
+async function seedCities() {
+  if (seeding || role !== "teacher" || !canManage()) return; seeding = true;
+  try {
+    const n = await getDoc(fdoc(fs, "live", "country")); if (n.exists() && n.data().seeded) return;
+    const [have, t] = await Promise.all([getDocs(fcol(fs, "courses")), getDoc(fdoc(fs, "live", "term"))]), term = t.exists() && okTerm(t.data().cur) ? t.data().cur : DEF_TERM, b = writeBatch(fs);
+    if (!have.docs.some(d => d.id !== MAIN)) for (const [id, c] of Object.entries(FIRST_CITIES)) { b.set(fdoc(fs, "courses", id), { teacher: "", ...c, at: Date.now() }); b.set(fdoc(fs, "courses", id, "live", "term"), { cur: term, list: [term] }); }
+    b.set(fdoc(fs, "live", "country"), { seeded: true }, { merge: true }); await b.commit();
+  } catch (e) { console.warn("預設城市沒有建立", e); seeding = false; }
+}
 /* 我加入了哪些城市：在城市的學生名單裡就算加入 */
 async function loadJoined(c, s0) { try { const s = await getDoc(cityDoc(c, "students", s0)); return s.exists() && !(c === MAIN && s.data().out === true); } catch (e) { return false; } }
 async function checkJoined() {
@@ -2145,14 +2160,14 @@ function cityClick(e) {
 ["cMap", "cCard", "cList", "gate"].forEach(k => $(k).addEventListener("click", cityClick));
 $("cMap").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-city],[data-lot]")) { e.preventDefault(); cityClick(e); } });
 $("cName").onclick = () => { $("cNameF").hidden = false; $("cName").hidden = true; $("cNameIn").value = country.name; $("cNameIn").focus(); };
-$("cNameF").onsubmit = e => { e.preventDefault(); const n = $("cNameIn").value.trim().slice(0, 16); if (!n) return; setDoc(fdoc(fs, "live", "country"), { name: n }).then(() => { $("cNameF").hidden = true; renderCountry(); }).catch(() => { $("cWarn").hidden = false; $("cWarn").textContent = "國名沒有儲存，請檢查網路。"; }); };
+$("cNameF").onsubmit = e => { e.preventDefault(); const n = $("cNameIn").value.trim().slice(0, 16); if (!n) return; setDoc(fdoc(fs, "live", "country"), { name: n }, { merge: true }).then(() => { $("cNameF").hidden = true; renderCountry(); }).catch(() => { $("cWarn").hidden = false; $("cWarn").textContent = "國名沒有儲存，請檢查網路。"; }); };
 /* 老師：建立、編輯城市 */
 $("cyMark").innerHTML = Object.entries(MARKS).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
 $("cyRoof").innerHTML = Object.entries(ROOF_NAMES).map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
 const cyPrev = () => { $("cyPrev").innerHTML = cityIcon($("cyMark").value, $("cyRoof").value); };
 $("cyMark").onchange = $("cyRoof").onchange = cyPrev;
 function openCity(id, slot) {
-  const c = id ? city(id) : { name: "", city: "", teacher: "", desc: "", mark: Object.keys(MARKS)[courses.length % 8], roof: Object.keys(ROOFS)[courses.length % 6], st: "open" }; cyId = id; cySlot = id ? c.slot : slot;
+  const c = id ? city(id) : { name: "", city: "", teacher: "", desc: "", mark: Object.keys(MARKS)[courses.length % Object.keys(MARKS).length], roof: Object.keys(ROOFS)[courses.length % 6], st: "open" }; cyId = id; cySlot = id ? c.slot : slot;
   $("cyT").textContent = id ? "編輯城市" : "建立新城市"; $("cyOk").textContent = id ? "儲存" : "建立城市"; $("cyErr").textContent = "";
   $("cyName").value = c.name; $("cyCity").value = c.city; $("cyTea").value = c.teacher; $("cyDesc").value = c.desc; $("cyMark").value = c.mark; $("cyRoof").value = c.roof; $("cySt").value = c.st; cyPrev(); $("cityDlg").showModal();
 }
@@ -2239,7 +2254,7 @@ async function resolveRole(u) {
   joined = new Set(); joinedReady = false; if (staffRole) {
     role = "teacher"; sid = null; if (wantTeacher) { try { location.hash = "class"; } catch (e) { } wantTeacher = false; }
     if (page === "login") go("map");
-    subscribe(); render(); return;
+    seedCities(); subscribe(); render(); return;
   }
   let link = null;
   try { const s = await getDoc(doc(fs, "links", u.uid)); if (s.exists()) link = s.data(); } catch (e) { }

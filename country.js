@@ -11,7 +11,7 @@ export const SLOTS = [
 export const SLOT_ORDER = [6, 5, 7, 2, 10, 1, 11, 0, 3, 9, 8, 4]; // 建城的先後順序：從首都往外擴
 export const ROOFS = { teal: "#18b7be", coral: "#f0705f", gold: "#f2b63c", violet: "#8b6fd6", leaf: "#4fa36b", pink: "#ea7fa8" };
 export const ROOF_NAMES = { teal: "海藍", coral: "珊瑚", gold: "金黃", violet: "紫藤", leaf: "森綠", pink: "櫻粉" };
-export const MARKS = { pen: "鋼筆塔（設計、插畫）", cam: "相機館（攝影、影像）", film: "劇場（影片、動畫）", code: "機器人塔（程式、科技）", book: "圖書館（語文、閱讀）", music: "音樂廳（音樂、表演）", star: "天文台（自然、數學）", shop: "市集（商業、生活）" };
+export const MARKS = { pen: "鋼筆塔（設計、插畫）", doc: "文件大樓（Office、文書）", cam: "相機館（攝影、影像）", film: "劇場（影片、動畫）", code: "機器人塔（程式、科技）", book: "圖書館（語文、閱讀）", music: "音樂廳（音樂、表演）", star: "天文台（自然、數學）", shop: "市集（商業、生活）" };
 
 const st = (w = 3) => `stroke="${O}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 const rect = (x, y, w, h, f, r = 0, s = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${st(s)}/>`;
@@ -25,6 +25,7 @@ const pine = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><
 
 /* 地標：以 (0,0) 為地面中心，c 是屋頂顏色 */
 const LAND = {
+  doc: c => rect(-46, -52, 30, 52, "#fff8e9", 2) + rect(-46, -60, 30, 10, "#4fa36b", 2) + `<path d="M-41 -40 h20 M-41 -29 h20 M-41 -18 h20 M-31 -44 V-12" fill="none" ${st(2)}/>` + rect(17, -46, 30, 46, "#fff8e9", 2) + rect(17, -54, 30, 10, "#f0705f", 2) + rect(23, -20, 5, 11, "#f2b63c", 0, 2) + rect(30, -28, 5, 19, "#18b7be", 0, 2) + rect(37, -36, 5, 27, "#f0705f", 0, 2) + path("M-25 0 V-104 H9 L25 -88 V0Z", "#fffdf5") + path("M9 -104 V-88 H25Z", c) + `<path d="M-15 -84 H2 M-15 -72 H15 M-15 -60 H15 M-15 -48 H15 M-15 -36 H6" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/>` + rect(-8, -20, 16, 20, "#8a5a3c", 2),
   pen: c => rect(-17, -62, 34, 62, "#fff8e9", 2) + rect(-22, -70, 44, 11, c, 3) + path("M-18 -70 L-9 -96 L0 -122 L9 -96 L18 -70Z", "#f7d774") + `<path d="M0 -121 V-92" ${st(2.5)}/>` + circ(0, -88, 4.5, O, 0) + rect(-7, -20, 14, 20, "#8a5a3c", 7) + rect(-7, -48, 14, 14, "#9fe0e2", 7, 2.5),
   cam: c => rect(-40, -58, 80, 58, "#fff8e9", 6) + rect(-40, -58, 80, 17, c, 6) + rect(-15, -73, 30, 15, c, 4) + rect(22, -66, 12, 8, "#f7d774", 2, 2.5) + circ(0, -30, 21, "#31576c") + circ(0, -30, 12, "#9fe0e2") + `<circle cx="-4" cy="-35" r="4" fill="#fff"/>`,
   film: c => rect(-40, -56, 80, 56, "#31576c", 4) + rect(-30, -46, 60, 34, "#fffdf5", 2, 2.5) + path("M-7 -40 L11 -29 L-7 -18Z", c, 2.5) + `<g transform="rotate(-9 -40 -58)">${rect(-42, -73, 84, 15, "#fffdf5", 2)}${[-32, -10, 12].map(x => `<path d="M${x} -58 L${x + 9} -73 h10 L${x + 10} -58Z" fill="${O}"/>`).join("")}</g>` + rect(-8, -11, 16, 11, "#8a5a3c", 1, 2),
