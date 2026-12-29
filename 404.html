@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>課程王國已搬到新網址</title>
+<link rel="canonical" href="https://temakikaku.github.io/">
+<script>
+/* 舊網址轉到新網址，保留原本連到的城市和頁面：
+   ?c=office#hall → /office/#hall，#booth-xxxx → /illustrator/#booth-xxxx，其他 → 國家地圖 */
+(function () {
+  var c = new URLSearchParams(location.search).get("c") || "", h = location.hash, city = "";
+  if (/^[a-z0-9]{2,8}$/.test(c) && c !== "main") city = c + "/";
+  else if (h.length > 1 && h !== "#map" && h !== "#login") city = "illustrator/";
+  location.replace(location.origin + "/" + city + (h === "#map" ? "" : h));
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://temakikaku.github.io/"></noscript>
+<style>body{font:18px/1.7 system-ui,sans-serif;text-align:center;padding:20vh 20px;color:#13314a}</style>
+</head>
+<body>
+<p>課程王國已搬到新網址：<br><a href="https://temakikaku.github.io/">temakikaku.github.io</a></p>
+</body>
+</html>
