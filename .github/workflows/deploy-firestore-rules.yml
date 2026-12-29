@@ -1,5 +1,5 @@
 # 每次推送到 main，且 firestore.rules 有變動時，自動把安全規則發布到 Firebase。
-# 網站本身（index.html、app.js…）由 GitHub Pages 自動更新，不需要這個流程。
+# 網站已搬到 temakikaku.github.io 這個 repository；這裡只留安全規則，以及把舊網址轉到新網址的頁面。
 # 需要一個 Repository secret：FIREBASE_SERVICE_ACCOUNT（服務帳戶金鑰 JSON 的完整內容）。
 name: 發布 Firestore 與 Realtime Database 安全規則
 
