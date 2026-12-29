@@ -265,10 +265,10 @@ function renderRecords() {
   const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.clsin) { if (ae.dataset.clsin === "seat") seatVal = ae.value; else clsVal = ae.value; }
   const tb = $("recBody"); tb.innerHTML = ""; const rows = recRows();
   $("recNote").textContent = students.length ? `共 ${students.length} 位學生註冊${rows.length !== students.length ? `，符合搜尋 ${rows.length} 位` : ""}。` : "還沒有學生註冊。";
-  rows.forEach(s => {
+  rows.forEach((s, ri) => {
     const tr = document.createElement("tr"), done = s.done || {}, n = acts.filter(a => done[a.id]).length;
     const cell = txt => { const td = document.createElement("td"); td.textContent = txt; tr.append(td); return td; };
-    cell(s.sid); const nc = cell(s.name); nc.insertAdjacentHTML("afterbegin", `<span class="mav rav">${avHtml(s.av)}</span>`);
+    cell(ri + 1); cell(s.sid); const nc = cell(s.name); nc.insertAdjacentHTML("afterbegin", `<span class="mav rav">${avHtml(s.av)}</span>`);
     const cc = cell("");
     if (clsEd === s.sid) {
       const inp = document.createElement("input"); inp.value = clsVal; inp.maxLength = 20; inp.dataset.clsin = "1"; inp.setAttribute("aria-label", s.name + " 的班級"); inp.placeholder = "班級"; inp.style.cssText = "min-width:8em;margin-bottom:4px";
